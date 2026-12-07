@@ -1,15 +1,17 @@
+python
 import asyncio
 import base64
 import json
 import os
 import re
 import subprocess
-import sys
+import time
 import urllib.parse
 from pathlib import Path
 
 import edge_tts
 import requests
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).parent
 CHAPTERS_FILE = ROOT / "chapters.json"
@@ -22,6 +24,8 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "").strip()
 CF_API_TOKEN = os.getenv("CF_API_TOKEN", "").strip()
+POLLINATIONS_API_KEY = os.getenv("POLLINATIONS_API_KEY", "").strip()
+PEXELS_API_KEY = os.getenv("PEXELS_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
@@ -93,6 +97,7 @@ Return strictly valid JSON with these exact keys:
   "topic": "Short English+Sanskrit topic title",
   "hook": "3-6 word catchy Hinglish hook for the first 2 seconds",
   "script": "30 to 38 words of spoken Hinglish/Hindi narration (12-14 seconds when read aloud). No emojis, no hashtags, no brackets.",
+  "pexels_query": "2-3 word English stock photo keyword like ayurveda herbs tea",
   "scenes": [
     "Detailed vertical 9:16 illustration prompt 1 matching the hook, warm ancient Indian Ayurveda aesthetic, botanical art, soft golden lighting, NO text or words in image",
     "Detailed vertical 9:16 illustration prompt 2 matching the core tip, clean Ayurvedic visual, warm studio lighting, NO text or words in image",
@@ -120,7 +125,7 @@ def generate_image_cloudflare(prompt: str, out_path: Path) -> bool:
         return False
     url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
     headers = {"Authorization": f"Bearer {CF_API_TOKEN}"}
-    payload = {"prompt": prompt, "num_steps": 6}
+    payload = {"prompt": prompt[:2000], "steps": 6}
     resp = requests.post(url, headers=headers, json=payload, timeout=90)
     if resp.status_code != 200:
         print(f"Cloudflare AI HTTP {resp.status_code}: {resp.text[:200]}")
@@ -136,15 +141,56 @@ def generate_image_cloudflare(prompt: str, out_path: Path) -> bool:
     return out_path.exists() and out_path.stat().st_size > 1000
 
 
-def generate_image_pollinations(prompt: str, out_path: Path, seed: int) -> None:
+def generate_image_pollinations(prompt: str, out_path: Path, seed: int) -> bool:
     encoded = urllib.parse.quote(prompt)
-    url = f"https://image.pollinations.ai/prompt/{encoded}?width=720&height=1280&seed={seed}&nologo=true"
-    resp = requests.get(url, timeout=90)
-    resp.raise_for_status()
+    if POLLINATIONS_API_KEY:
+        url = f"https://gen.pollinations.ai/image/{encoded}?model=flux&width=720&height=1280&seed={seed}"
+        headers = {"Authorization": f"Bearer {POLLINATIONS_API_KEY}"}
+    else:
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width=720&height=1280&seed={seed}&nologo=true"
+        headers = {}
+    resp = requests.get(url, headers=headers, timeout=90)
+    if resp.status_code != 200:
+        print(f"Pollinations HTTP {resp.status_code}: {resp.text[:160]}")
+        return False
     out_path.write_bytes(resp.content)
+    return out_path.exists() and out_path.stat().st_size > 1000
 
 
-def fetch_scene_images(scenes: list[str]) -> list[Path]:
+def fetch_image_pexels(query: str, out_path: Path, idx: int) -> bool:
+    if not PEXELS_API_KEY:
+        return False
+    url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}&orientation=portrait&per_page=5"
+    resp = requests.get(url, headers={"Authorization": PEXELS_API_KEY}, timeout=30)
+    if resp.status_code != 200:
+        return False
+    photos = resp.json().get("photos", [])
+    if not photos:
+        return False
+    photo_url = photos[(idx - 1) % len(photos)]["src"]["large2x"]
+    img_resp = requests.get(photo_url, timeout=60)
+    if img_resp.status_code != 200:
+        return False
+    out_path.write_bytes(img_resp.content)
+    return True
+
+
+def generate_fallback_card(title: str, out_path: Path, idx: int) -> None:
+    palettes = [((24, 52, 42), (48, 92, 70)), ((62, 44, 28), (112, 78, 46)), ((28, 46, 62), (56, 86, 110))]
+    c1, c2 = palettes[(idx - 1) % len(palettes)]
+    img = Image.new("RGB", (720, 1280))
+    draw = ImageDraw.Draw(img)
+    for y in range(1280):
+        t = y / 1279
+        r = int(c1[0] * (1 - t) + c2[0] * t)
+        g = int(c1[1] * (1 - t) + c2[1] * t)
+        b = int(c1[2] * (1 - t) + c2[2] * t)
+        draw.line([(0, y), (720, y)], fill=(r, g, b))
+    draw.ellipse([160, 440, 560, 840], outline=(218, 185, 115), width=4)
+    img.save(out_path, "PNG")
+
+
+def fetch_scene_images(scenes: list[str], pexels_query: str, topic: str) -> list[Path]:
     paths = []
     for idx, scene_prompt in enumerate(scenes[:3], start=1):
         out_path = WORK_DIR / f"scene_{idx}.png"
@@ -153,9 +199,27 @@ def fetch_scene_images(scenes: list[str]) -> list[Path]:
             ok = generate_image_cloudflare(scene_prompt, out_path)
         except Exception as exc:
             print(f"Cloudflare error on scene {idx}: {exc}")
+
         if not ok:
-            print(f"Using Pollinations.ai fallback for scene {idx}...")
-            generate_image_pollinations(scene_prompt, out_path, seed=100 + idx)
+            print(f"Trying Pollinations for scene {idx}...")
+            try:
+                ok = generate_image_pollinations(scene_prompt, out_path, seed=100 + idx)
+                if ok:
+                    time.sleep(4)
+            except Exception as exc:
+                print(f"Pollinations error on scene {idx}: {exc}")
+
+        if not ok:
+            print(f"Trying Pexels stock photo for scene {idx}...")
+            try:
+                ok = fetch_image_pexels(pexels_query or "ayurveda herbs", out_path, idx)
+            except Exception as exc:
+                print(f"Pexels error on scene {idx}: {exc}")
+
+        if not ok:
+            print(f"Generating warm Ayurvedic gradient fallback for scene {idx}...")
+            generate_fallback_card(topic, out_path, idx)
+
         paths.append(out_path)
     return paths
 
@@ -190,7 +254,6 @@ def render_video(images: list[Path], audio_path: Path, srt_path: Path, out_video
     filter_parts = []
     concat_inputs = []
     for i in range(len(images)):
-        # Alternate gentle zoom-in and zoom-out Ken Burns motion at 1080x1920
         if i % 2 == 0:
             z_expr = "min(zoom+0.0012,1.15)"
         else:
@@ -252,7 +315,11 @@ def main() -> None:
     content = get_daily_content(chapter_info, covered)
     print(f"Topic: {content['topic']}")
 
-    images = fetch_scene_images(content["scenes"])
+    images = fetch_scene_images(
+        content["scenes"],
+        content.get("pexels_query", "ayurveda herbs"),
+        content["topic"],
+    )
 
     audio_path = WORK_DIR / "voiceover.mp3"
     srt_path = WORK_DIR / "captions.srt"
