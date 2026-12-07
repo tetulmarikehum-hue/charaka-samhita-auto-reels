@@ -17,12 +17,13 @@ ROOT = Path(__file__).parent
 CHAPTERS_FILE = ROOT / "chapters.json"
 HISTORY_FILE = ROOT / "history.json"
 WORK_DIR = ROOT / "build"
+APP_ASSETS_DIR = ROOT / "assets" / "app"
 WORK_DIR.mkdir(exist_ok=True)
 
 TTS_VOICE = os.getenv("TTS_VOICE", "hi-IN-SwaraNeural")
 TTS_RATE = os.getenv("TTS_RATE", "+0%")  # "+0%" = normal speed, "-5%" = slower
 CAPTION_FONT = os.getenv("CAPTION_FONT", "").strip()  # optional path to a Devanagari .ttf
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
 EDIT_PASS = os.getenv("EDIT_PASS", "1") != "0"  # second LLM pass that polishes the Hindi
 DRY_RUN = os.getenv("DRY_RUN", "") == "1"  # build the video, skip Telegram and history
@@ -71,15 +72,25 @@ SYSTEM_PROMPT = (
 
 
 def call_gemini(prompt: str, system: str) -> dict:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
-    payload = {
-        "systemInstruction": {"parts": [{"text": system}]},
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
-    }
-    resp = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload, timeout=90)
-    resp.raise_for_status()
-    return extract_json_block(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+    models = [GEMINI_MODEL]
+    for m in ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.0-flash"):
+        if m not in models:
+            models.append(m)
+    last_exc = None
+    for model_name in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+        payload = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
+        }
+        resp = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload, timeout=90)
+        if resp.status_code == 404:
+            last_exc = requests.HTTPError(f"404 for {model_name}")
+            continue
+        resp.raise_for_status()
+        return extract_json_block(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+    raise last_exc
 
 
 def call_openrouter(prompt: str, system: str) -> dict:
@@ -136,8 +147,28 @@ LATIN_TO_DEVANAGARI = {
 CLAIM_PATTERNS = ["इलाज", "ठीक हो", "ठीक कर", "दूर भगा", "जड़ से", "गारंटी", "कैंसर", "डायबिटीज", "शुगर", "रामबाण", "चमत्कार"]
 
 
+
+HINDI_NUMS = {
+    "0": "शून्य", "1": "एक", "2": "दो", "3": "तीन", "4": "चार",
+    "5": "पाँच", "6": "छह", "7": "सात", "8": "आठ", "9": "नौ",
+    "10": "दस", "11": "ग्यारह", "12": "बारह", "13": "तेरह", "14": "चौदह",
+    "15": "पंद्रह", "20": "बीस", "24": "चौबीस", "30": "तीस", "50": "पचास", "100": "सौ",
+}
+DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def digits_to_hindi(t: str) -> str:
+    t = t.translate(DEVANAGARI_DIGITS)
+    t = re.sub(r"(?:^|\s)(\d+)[.)]\s*", lambda m: f" {HINDI_NUMS.get(m.group(1), m.group(1))} ", t)
+    def repl(m):
+        num = m.group(0)
+        if num in HINDI_NUMS:
+            return HINDI_NUMS[num]
+        return " ".join(HINDI_NUMS.get(d, d) for d in num)
+    return re.sub(r"\d+", repl, t)
+
 def normalize_for_tts(text: str) -> str:
-    t = text.replace("|", "।")
+    t = digits_to_hindi(text.replace("|", "।"))
     for src, dst in LATIN_TO_DEVANAGARI.items():
         t = re.sub(rf"\b{re.escape(src)}\b", dst, t, flags=re.IGNORECASE)
     t = re.sub(r"[​‌‍]", "", t)
@@ -347,6 +378,19 @@ def generate_fallback_card(title: str, out_path: Path, idx: int) -> None:
     draw.ellipse([160, 440, 560, 840], outline=(218, 185, 115), width=4)
     img.save(out_path, "PNG")
 
+
+
+
+def get_app_screenshots() -> list[Path]:
+    if not APP_ASSETS_DIR.exists():
+        return []
+    exts = {".png", ".jpg", ".jpeg", ".webp"}
+    files = sorted(p for p in APP_ASSETS_DIR.iterdir() if p.is_file() and p.suffix.lower() in exts)
+    if not files:
+        return []
+    selected = [files[i % len(files)] for i in range(SCENE_COUNT)]
+    print(f"Using {len(files)} app screenshot(s) from assets/app/...")
+    return selected
 
 def fetch_scene_images(scenes: list[str], pexels_query: str, topic: str) -> list[Path]:
     paths = []
@@ -628,9 +672,34 @@ def fetch_latest_telegram_request(last_update_id: int) -> tuple[int, str | None]
 
 
 def build_from_custom_input(user_text: str) -> dict:
-    """Turn a user-sent Telegram script or /topic into a full video payload."""
+    """Turn a user-sent Telegram script, /topic, or /promo into a full video payload."""
+    is_promo = user_text.lower().startswith("/promo")
     is_topic_only = user_text.lower().startswith("/topic ")
-    raw = user_text[7:].strip() if is_topic_only else re.sub(r"^/script\s+", "", user_text, flags=re.I).strip()
+    if is_promo:
+        raw = re.sub(r"^/promo\s*", "", user_text, flags=re.I).strip() or "आयुर्वेद और चरक संहिता का सरल ज्ञान अब आपके फोन में"
+    elif is_topic_only:
+        raw = user_text[7:].strip()
+    else:
+        raw = re.sub(r"^/script\s+", "", user_text, flags=re.I).strip()
+
+    if is_promo and len(raw.split()) < 14:
+        prompt = f"""
+Create a warm, trustworthy 28 to 32 second (75-90 words) spoken Hindi promotional Reel script for an Indian Ayurveda mobile app with these highlights: "{raw}".
+Rules: Pure Devanagari Hindi only, NO English/Roman letters, NO digits, NO fake claims, short spoken sentences.
+Return strictly valid JSON:
+{{
+  "topic": "The Ayurveda App Promo",
+  "script": "75-90 words spoken Devanagari Hindi",
+  "pexels_query": "smartphone wellness tea",
+  "scenes": [
+    "6 vertical 9:16 warm Indian Ayurveda wellness lifestyle and herbal illustration prompts, NO text or words"
+  ],
+  "telegram_caption": "2 short Hindi lines introducing the app + download link"
+}}
+"""
+        data = clean_content(call_llm(prompt))
+        data["is_promo"] = True
+        return data
 
     if is_topic_only or len(raw.split()) < 14:
         prompt = f"""
@@ -676,6 +745,7 @@ Return strictly valid JSON with keys: topic, pexels_query, scenes (6 items), tel
             "telegram_caption": raw[:180] + " — शैक्षिक जानकारी के लिए, चिकित्सकीय सलाह नहीं।",
         }
     meta["script"] = raw
+    meta["is_promo"] = is_promo
     return clean_content(meta)
 
 # ---------------------------------------------------------------------------
@@ -721,7 +791,8 @@ def main() -> None:
     print(f"Script: {content['script']}")
     save_json(WORK_DIR / "script.json", content)
 
-    images = fetch_scene_images(
+    app_imgs = get_app_screenshots() if content.get("is_promo") else []
+    images = app_imgs or fetch_scene_images(
         content["scenes"],
         content.get("pexels_query", "ayurveda herbs"),
         content["topic"],
@@ -739,11 +810,18 @@ def main() -> None:
         print("DRY_RUN=1: skipping Telegram and history.")
         return
 
-    caption = (
-        f"🌿 {content['topic']}\n"
-        f"📖 Charaka Samhita • Sutrasthana Ch. {next_ch_num} ({chapter_info['name']})\n\n"
-        f"{content['telegram_caption']}"
-    )
+    if content.get("is_promo"):
+        caption = (
+            f"📱 {content['topic']}\n"
+            f"📲 Download on Play Store: https://play.google.com/store/apps/details?id=com.theayurveda.app\n\n"
+            f"{content['telegram_caption']}"
+        )
+    else:
+        caption = (
+            f"🌿 {content['topic']}\n"
+            f"📖 Charaka Samhita • Sutrasthana Ch. {next_ch_num} ({chapter_info['name']})\n\n"
+            f"{content['telegram_caption']}"
+        )
     send_to_telegram(out_video, caption)
 
     history["last_telegram_update_id"] = new_uid
