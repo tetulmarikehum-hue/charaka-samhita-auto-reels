@@ -90,12 +90,12 @@ Chapter {chapter_info['chapter']}: {chapter_info['name']} ({chapter_info['chatus
 Core Themes: {chapter_info['themes']}
 Already covered topics to AVOID: {avoid_str}
 
-Create a 10 to 15-second vertical short video script in natural conversational Hinglish (Devanagari Hindi mixed with simple English words, easy for TTS pronunciation).
+Create a crisp 10 to 15-second vertical short video script in natural conversational Hinglish (Devanagari Hindi mixed with simple English words, easy for TTS pronunciation).
 Return strictly valid JSON with these exact keys:
 {{
   "topic": "Short English+Sanskrit topic title",
   "hook": "3-6 word catchy Hinglish hook for the first 2 seconds",
-  "script": "30 to 38 words of spoken Hinglish/Hindi narration (12-14 seconds when read aloud). No emojis, no hashtags, no brackets.",
+  "script": "22 to 28 words of spoken Hinglish/Hindi narration (10-14 seconds when read aloud). No emojis, no hashtags, no brackets.",
   "pexels_query": "2-3 word English stock photo keyword like ayurveda herbs tea",
   "scenes": [
     "Detailed vertical 9:16 illustration prompt 1 matching the hook, warm ancient Indian Ayurveda aesthetic, botanical art, soft golden lighting, NO text or words in image",
@@ -223,16 +223,41 @@ def fetch_scene_images(scenes: list[str], pexels_query: str, topic: str) -> list
     return paths
 
 
+def fmt_srt_time(seconds: float) -> str:
+    ms = int(round(seconds * 1000))
+    hrs, ms = divmod(ms, 3600000)
+    mins, ms = divmod(ms, 60000)
+    secs, ms = divmod(ms, 1000)
+    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
+
+
+def build_fallback_srt(text: str, duration: float, srt_path: Path) -> None:
+    words = text.split()
+    if not words:
+        return
+    chunk_size = 4
+    chunks = [" ".join(words[i : i + chunk_size]) for i in range(0, len(words), chunk_size)]
+    step = duration / len(chunks)
+    lines = []
+    for i, chunk in enumerate(chunks, start=1):
+        start_t = fmt_srt_time((i - 1) * step)
+        end_t = fmt_srt_time(i * step)
+        lines.append(f"{i}\n{start_t} --> {end_t}\n{chunk}\n")
+    srt_path.write_text("\n".join(lines), encoding="utf-8")
+
+
 async def synthesize_voice_and_subtitles(text: str, audio_path: Path, srt_path: Path) -> None:
-    communicate = edge_tts.Communicate(text, TTS_VOICE, rate="+4%")
+    communicate = edge_tts.Communicate(text, TTS_VOICE, rate="+8%")
     submaker = edge_tts.SubMaker()
     with open(audio_path, "wb") as audio_file:
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
                 audio_file.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
+            elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
                 submaker.feed(chunk)
-    srt_path.write_text(submaker.get_srt(), encoding="utf-8")
+    srt_text = submaker.get_srt().strip()
+    if srt_text:
+        srt_path.write_text(srt_text + "\n", encoding="utf-8")
 
 
 def get_audio_duration(audio_path: Path) -> float:
@@ -244,8 +269,12 @@ def get_audio_duration(audio_path: Path) -> float:
     return float(res.stdout.strip())
 
 
-def render_video(images: list[Path], audio_path: Path, srt_path: Path, out_video: Path) -> None:
+def render_video(images: list[Path], audio_path: Path, srt_path: Path, script_text: str, out_video: Path) -> None:
     duration = max(get_audio_duration(audio_path), 10.0)
+    if not srt_path.exists() or srt_path.stat().st_size < 10:
+        print("Building timed fallback subtitles...")
+        build_fallback_srt(script_text, duration, srt_path)
+
     seg_dur = duration / len(images)
     fps = 30
     frames_per_seg = int(seg_dur * fps) + 10
@@ -265,11 +294,14 @@ def render_video(images: list[Path], audio_path: Path, srt_path: Path, out_video
         )
         concat_inputs.append(f"[v{i}]")
 
-    srt_escaped = str(srt_path).replace("\\", "/").replace(":", "\\:")
-    filter_parts.append(
-        f"{''.join(concat_inputs)}concat=n={len(images)}:v=1:a=0,"
-        f"subtitles='{srt_escaped}':force_style='FontName=DejaVu Sans,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Alignment=2,MarginV=65'[vout]"
-    )
+    if srt_path.exists() and srt_path.stat().st_size >= 10:
+        rel_srt = srt_path.relative_to(ROOT).as_posix()
+        filter_parts.append(
+            f"{''.join(concat_inputs)}concat=n={len(images)}:v=1:a=0,"
+            f"subtitles={rel_srt}:force_style='FontName=DejaVu Sans,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Alignment=2,MarginV=65'[vout]"
+        )
+    else:
+        filter_parts.append(f"{''.join(concat_inputs)}concat=n={len(images)}:v=1:a=0[vout]")
 
     cmd = ["ffmpeg", "-y"]
     for img in images:
@@ -284,7 +316,7 @@ def render_video(images: list[Path], audio_path: Path, srt_path: Path, out_video
         "-shortest",
         str(out_video),
     ])
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, cwd=str(ROOT), check=True)
 
 
 def send_to_telegram(video_path: Path, caption: str) -> None:
@@ -322,10 +354,12 @@ def main() -> None:
 
     audio_path = WORK_DIR / "voiceover.mp3"
     srt_path = WORK_DIR / "captions.srt"
+    if srt_path.exists():
+        srt_path.unlink()
     asyncio.run(synthesize_voice_and_subtitles(content["script"], audio_path, srt_path))
 
     out_video = WORK_DIR / f"charaka_ch{next_ch_num}.mp4"
-    render_video(images, audio_path, srt_path, out_video)
+    render_video(images, audio_path, srt_path, content["script"], out_video)
 
     caption = (
         f"🌿 {content['topic']}\n"
