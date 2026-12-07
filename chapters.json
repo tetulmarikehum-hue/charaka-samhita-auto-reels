@@ -1,0 +1,182 @@
+[
+  {
+    "chapter": 1,
+    "name": "Dirghanjivitiya Adhyaya",
+    "chatushka": "Bheshaja",
+    "themes": "Origin of Ayurveda, Trisutra (Hetu, Linga, Aushadha), Vata-Pitta-Kapha basics, Samanya & Vishesha, quest for longevity"
+  },
+  {
+    "chapter": 2,
+    "name": "Apamarga Tanduliya Adhyaya",
+    "chatushka": "Bheshaja",
+    "themes": "Panchakarma herbs, Apamarga seeds for head cleansing, 28 medicinal Yavagus (gruels) for specific ailments"
+  },
+  {
+    "chapter": 3,
+    "name": "Aragvadhiya Adhyaya",
+    "chatushka": "Bheshaja",
+    "themes": "32 external herbal powders and pastes (Lepa) for skin health, swelling, joint comfort, and wound care"
+  },
+  {
+    "chapter": 4,
+    "name": "Shadvirechanashatashritiya Adhyaya",
+    "chatushka": "Bheshaja",
+    "themes": "600 purgative formulations, 5 Panchavidha Kashaya Kalpana (Swarasa, Kalka, Kwatha, Hima, Phanta), 50 Mahakashaya herb groups"
+  },
+  {
+    "chapter": 5,
+    "name": "Matrashitiya Adhyaya",
+    "chatushka": "Swastha",
+    "themes": "Eating according to digestive fire (Agni), Dinacharya daily routine, Anjana, Nasya, Dhoomapana, oil massage, tongue scraping"
+  },
+  {
+    "chapter": 6,
+    "name": "Tasyashitiya Adhyaya",
+    "chatushka": "Swastha",
+    "themes": "Ritucharya—seasonal diet and lifestyle shifts across 6 Indian seasons (Hemanta, Shishira, Vasanta, Grishma, Varsha, Sharad)"
+  },
+  {
+    "chapter": 7,
+    "name": "Navegandharaniya Adhyaya",
+    "chatushka": "Swastha",
+    "themes": "13 natural bodily urges you must never suppress (sneezing, thirst, sleep, yawn, tears) vs mental urges you should control"
+  },
+  {
+    "chapter": 8,
+    "name": "Indriyopakramaniya Adhyaya",
+    "chatushka": "Swastha",
+    "themes": "5 sense organs, Sadvritta (ethical & mental hygiene), social conduct, and protecting mental peace"
+  },
+  {
+    "chapter": 9,
+    "name": "Khuddakachatushpada Adhyaya",
+    "chatushka": "Nirdesha",
+    "themes": "4 pillars of healing (Vaidya, Dravya, Upasthata/caregiver, Rogi/patient) and their 4 essential qualities"
+  },
+  {
+    "chapter": 10,
+    "name": "Mahachatushpada Adhyaya",
+    "chatushka": "Nirdesha",
+    "themes": "Prognosis of diseases—Sukhasadhya (easily curable), Krichchhrasadhya, Yapya (manageable), and Asadhya"
+  },
+  {
+    "chapter": 11,
+    "name": "Tistraishaniya Adhyaya",
+    "chatushka": "Nirdesha",
+    "themes": "3 desires of life (Pranaishana, Dhanaishana, Paralokaishana), 3 pillars of health (Ahara, Nidra, Brahmacharya), 4 Pramana methods"
+  },
+  {
+    "chapter": 12,
+    "name": "Vatakalakaliya Adhyaya",
+    "chatushka": "Nirdesha",
+    "themes": "Qualities and functions of balanced vs aggravated Vata, Pitta, and Kapha in nature and the body"
+  },
+  {
+    "chapter": 13,
+    "name": "Snehadhyaya",
+    "chatushka": "Kalpana",
+    "themes": "Internal and external oleation (Snehana), 4 lipids (Ghrita/ghee, Taila/oil, Vasa, Majja), why cow ghee is supreme"
+  },
+  {
+    "chapter": 14,
+    "name": "Swedadhyaya",
+    "chatushka": "Kalpana",
+    "themes": "Swedana (therapeutic sweating/fomentation), 13 types of Agni Sweda and 10 Anagni Sweda (exercise, sunlight, warm room)"
+  },
+  {
+    "chapter": 15,
+    "name": "Upakalpaniya Adhyaya",
+    "chatushka": "Kalpana",
+    "themes": "Hospital/clinic preparedness, Panchakarma setup, Samsarjana Krama (post-detox light-to-heavy diet)"
+  },
+  {
+    "chapter": 16,
+    "name": "Chikitsaprabhritiya Adhyaya",
+    "chatushka": "Kalpana",
+    "themes": "Qualities of a skilled physician, signs of proper vs improper Panchakarma, natural self-healing (Svabhavoparamavada)"
+  },
+  {
+    "chapter": 17,
+    "name": "Kiyantah Shirasiya Adhyaya",
+    "chatushka": "Roga",
+    "themes": "Head & heart disorders, 5 types of headaches, Ojas (vital essence/immunity) and how stress/grief depletes Ojas"
+  },
+  {
+    "chapter": 18,
+    "name": "Trishothiya Adhyaya",
+    "chatushka": "Roga",
+    "themes": "Understanding swelling/inflammation (Shotha), why unknown diseases can still be treated by analyzing Dosha, site, and cause"
+  },
+  {
+    "chapter": 19,
+    "name": "Ashtodariya Adhyaya",
+    "chatushka": "Roga",
+    "themes": "Classification of 48 combined-ailment categories (8 abdominal, 8 urinary, 20 Kapha, 7 skin, etc.)"
+  },
+  {
+    "chapter": 20,
+    "name": "Maharoga Adhyaya",
+    "chatushka": "Roga",
+    "themes": "80 Nanatmaja Vata disorders, 40 Pitta disorders, 20 Kapha disorders, and how Agni & Dosha imbalances manifest"
+  },
+  {
+    "chapter": 21,
+    "name": "Ashtauninditiya Adhyaya",
+    "chatushka": "Yojana",
+    "themes": "8 body types, causes & risks of obesity (Atisthula) vs leanness (Atikrisha), science of sleep (Nidra) and daytime naps"
+  },
+  {
+    "chapter": 22,
+    "name": "Langhanabrimhaniya Adhyaya",
+    "chatushka": "Yojana",
+    "themes": "6 core therapies (Shadvidha Upakrama): Langhana (fasting/lightening) vs Brimhana (nourishing), Rukshana, Snehana, Swedana, Stambhana"
+  },
+  {
+    "chapter": 23,
+    "name": "Santarpaniya Adhyaya",
+    "chatushka": "Yojana",
+    "themes": "Diseases of over-nutrition/sedentary lifestyle (Santarpana) vs under-nutrition (Apatarpana) and balanced correction"
+  },
+  {
+    "chapter": 24,
+    "name": "Vidhishonitiya Adhyaya",
+    "chatushka": "Yojana",
+    "themes": "Qualities of pure blood (Shuddha Rakta), causes of blood vitiation, fainting/dizziness (Mada, Murchha, Sanyasa)"
+  },
+  {
+    "chapter": 25,
+    "name": "Yajjah Purushiya Adhyaya",
+    "chatushka": "Annapana",
+    "themes": "Origin of humans and disease, debate on health causes, and 155 Agrya Dravyas (the single best item in every category)"
+  },
+  {
+    "chapter": 26,
+    "name": "Atreyabhadrakapyiya Adhyaya",
+    "chatushka": "Annapana",
+    "themes": "6 tastes (Shad Rasa), Vipaka, Virya, Prabhava, and 18 types of Viruddha Ahara (incompatible food combinations like heating honey)"
+  },
+  {
+    "chapter": 27,
+    "name": "Annapanavidhi Adhyaya",
+    "chatushka": "Annapana",
+    "themes": "12 Ayurvedic food groups (grains, pulses, fruits, vegetables, water, milk, curd, ghee, honey, spices) and their qualities"
+  },
+  {
+    "chapter": 28,
+    "name": "Vividhashitapitiya Adhyaya",
+    "chatushka": "Annapana",
+    "themes": "How digested food transforms into 7 Dhatus (Rasa to Shukra) and Malas, Srotas (body channels), and wholesome vs unwholesome habits"
+  },
+  {
+    "chapter": 29,
+    "name": "Dashapranayataniya Adhyaya",
+    "chatushka": "Sangraha",
+    "themes": "10 seats of Prana (life force), Pranabhisara (true life-saving physician) vs Rogabhisara (quacks)"
+  },
+  {
+    "chapter": 30,
+    "name": "Arthedashamahamooliya Adhyaya",
+    "chatushka": "Sangraha",
+    "themes": "Heart as root of 10 great vessels & Ojas, definition of Ayu (life), goals of Ayurveda, and summary of the 30 chapters"
+  }
+]
