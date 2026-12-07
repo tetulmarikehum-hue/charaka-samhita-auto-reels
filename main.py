@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont, features
 ROOT = Path(__file__).parent
 CHAPTERS_FILE = ROOT / "chapters.json"
 HISTORY_FILE = ROOT / "history.json"
+SCRIPTS_FILE = ROOT / "scripts.json"
 WORK_DIR = ROOT / "build"
 WORK_DIR.mkdir(exist_ok=True)
 
@@ -243,6 +244,12 @@ DRAFT JSON:
 
 
 def get_daily_content(chapter_info: dict, previously_covered: list[str]) -> dict:
+    if SCRIPTS_FILE.exists():
+        curated = load_json(SCRIPTS_FILE)
+        for item in curated:
+            if item.get("chapter") == chapter_info["chapter"] and item.get("topic") not in previously_covered:
+                print(f"Using curated script from scripts.json for Chapter {chapter_info['chapter']}...")
+                return clean_content(dict(item))
     base_prompt = build_prompt(chapter_info, previously_covered)
     feedback = ""
     draft = None
