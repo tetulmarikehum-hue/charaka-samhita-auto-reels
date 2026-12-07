@@ -35,6 +35,7 @@ POLLINATIONS_API_KEY = os.getenv("POLLINATIONS_API_KEY", "").strip()
 PEXELS_API_KEY = os.getenv("PEXELS_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+CUSTOM_TEXT = os.getenv("CUSTOM_TEXT", "").strip()
 
 MAX_VOICE_SECONDS = 32.0  # voice longer than this is re-spoken slightly faster
 SCENE_COUNT = 6
@@ -682,7 +683,10 @@ def main() -> None:
     history = load_json(HISTORY_FILE)
 
     last_uid = int(history.get("last_telegram_update_id", 0))
-    new_uid, tg_text = fetch_latest_telegram_request(last_uid)
+    if CUSTOM_TEXT:
+        new_uid, tg_text = last_uid, CUSTOM_TEXT
+    else:
+        new_uid, tg_text = fetch_latest_telegram_request(last_uid)
 
     if tg_text:
         print(f"Found custom Telegram message (update_id={new_uid}): {tg_text[:80]}...")
