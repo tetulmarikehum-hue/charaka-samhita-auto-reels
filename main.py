@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import math
 import os
 import re
 import subprocess
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import edge_tts
 import requests
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont, features
 
 ROOT = Path(__file__).parent
 CHAPTERS_FILE = ROOT / "chapters.json"
@@ -19,6 +20,13 @@ WORK_DIR = ROOT / "build"
 WORK_DIR.mkdir(exist_ok=True)
 
 TTS_VOICE = os.getenv("TTS_VOICE", "hi-IN-SwaraNeural")
+TTS_RATE = os.getenv("TTS_RATE", "+0%")  # "+0%" = normal speed, "-5%" = slower
+CAPTION_FONT = os.getenv("CAPTION_FONT", "").strip()  # optional path to a Devanagari .ttf
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
+EDIT_PASS = os.getenv("EDIT_PASS", "1") != "0"  # second LLM pass that polishes the Hindi
+DRY_RUN = os.getenv("DRY_RUN", "") == "1"  # build the video, skip Telegram and history
+
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "").strip()
@@ -27,6 +35,9 @@ POLLINATIONS_API_KEY = os.getenv("POLLINATIONS_API_KEY", "").strip()
 PEXELS_API_KEY = os.getenv("PEXELS_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+
+MAX_VOICE_SECONDS = 14.0  # voice longer than this is re-spoken slightly faster
+SCENE_COUNT = 4
 
 
 def load_json(path: Path) -> dict | list:
@@ -48,8 +59,29 @@ def extract_json_block(text: str) -> dict:
     return json.loads(cleaned[start : end + 1])
 
 
-def generate_script_openrouter(prompt: str) -> dict:
-    url = "https://openrouter.ai/api/v1/chat/completions"
+# ---------------------------------------------------------------------------
+# 1. Script: LLM call, Hindi cleanup, validation
+# ---------------------------------------------------------------------------
+SYSTEM_PROMPT = (
+    "You are a senior Ayurveda teacher who has studied the Charaka Samhita in Sanskrit and who writes "
+    "voice-over scripts in natural, spoken Hindi for a text-to-speech voice. You never invent verses, "
+    "numbers or claims. Return ONLY valid JSON."
+)
+
+
+def call_gemini(prompt: str, system: str) -> dict:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    payload = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
+    }
+    resp = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload, timeout=90)
+    resp.raise_for_status()
+    return extract_json_block(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+
+
+def call_openrouter(prompt: str, system: str) -> dict:
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
@@ -57,68 +89,194 @@ def generate_script_openrouter(prompt: str) -> dict:
         "X-Title": "Charaka Sutrasthana Auto Reels",
     }
     payload = {
-        "model": "openrouter/free",
-        "messages": [
-            {"role": "system", "content": "You are an authentic Ayurveda educator. Return ONLY valid JSON."},
-            {"role": "user", "content": prompt},
-        ],
+        "model": OPENROUTER_MODEL,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
         "temperature": 0.7,
     }
-    resp = requests.post(url, headers=headers, json=payload, timeout=60)
+    resp = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload, timeout=90)
     resp.raise_for_status()
-    content = resp.json()["choices"][0]["message"]["content"]
-    return extract_json_block(content)
+    return extract_json_block(resp.json()["choices"][0]["message"]["content"])
 
 
-def generate_script_gemini(prompt: str) -> dict:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
-    }
-    resp = requests.post(url, json=payload, timeout=60)
-    resp.raise_for_status()
-    content = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-    return extract_json_block(content)
+def call_llm(prompt: str, system: str = SYSTEM_PROMPT) -> dict:
+    """Gemini first (much better Hindi), OpenRouter free model only as a fallback."""
+    providers = []
+    if GEMINI_API_KEY:
+        providers.append(("Gemini", call_gemini))
+    if OPENROUTER_API_KEY:
+        providers.append(("OpenRouter", call_openrouter))
+    if not providers:
+        raise RuntimeError("Set GEMINI_API_KEY (recommended) or OPENROUTER_API_KEY.")
+    last = None
+    for name, fn in providers:
+        try:
+            print(f"Calling {name}...")
+            return fn(prompt, system)
+        except Exception as exc:  # noqa: BLE001
+            print(f"{name} failed: {exc}")
+            last = exc
+    raise RuntimeError(f"All LLM providers failed: {last}")
+
+
+# English / roman words the model sometimes leaves in the script. A Hindi TTS voice reads these badly,
+# so they are replaced by Devanagari before speaking. Anything still in Latin letters is rejected.
+LATIN_TO_DEVANAGARI = {
+    "ayurveda": "आयुर्वेद", "ayurvedic": "आयुर्वेदिक", "charaka": "चरक", "charak": "चरक",
+    "samhita": "संहिता", "sutrasthana": "सूत्रस्थान", "vata": "वात", "pitta": "पित्त", "kapha": "कफ",
+    "dosha": "दोष", "doshas": "दोष", "agni": "अग्नि", "ojas": "ओज", "dhatu": "धातु",
+    "panchakarma": "पंचकर्म", "triphala": "त्रिफला", "ghee": "घी", "tulsi": "तुलसी",
+    "ashwagandha": "अश्वगंधा", "amla": "आंवला", "haldi": "हल्दी", "vaidya": "वैद्य",
+    "dinacharya": "दिनचर्या", "ritucharya": "ऋतुचर्या", "yavagu": "यवागू", "sneha": "स्नेह",
+    "time": "समय", "diet": "आहार", "body": "शरीर", "health": "स्वास्थ्य", "tip": "सुझाव",
+    "daily": "रोज़", "digestion": "पाचन", "sleep": "नींद", "water": "पानी",
+}
+
+# Hindi phrases that read as a medical promise. Rejected so the model rewrites them.
+CLAIM_PATTERNS = ["इलाज", "ठीक हो", "ठीक कर", "दूर भगा", "जड़ से", "गारंटी", "कैंसर", "डायबिटीज", "शुगर", "रामबाण", "चमत्कार"]
+
+
+def normalize_for_tts(text: str) -> str:
+    t = text.replace("|", "।")
+    for src, dst in LATIN_TO_DEVANAGARI.items():
+        t = re.sub(rf"\b{re.escape(src)}\b", dst, t, flags=re.IGNORECASE)
+    t = re.sub(r"[‌‍]", "", t)
+    for ch in ("…", "...", "—", "–", ":", ";"):
+        t = t.replace(ch, ", ")
+    t = re.sub(r"[\"'“”‘’()\[\]{}*_#`~/\\<>@]", "", t)
+    t = t.replace("\n", " ")
+    t = re.sub(r"(?<=[ऀ-ॿ])\.(?=\s|$)", "।", t)
+    t = re.sub(r"\s*,\s*", ", ", t)
+    t = re.sub(r"(,\s*){2,}", ", ", t)
+    t = re.sub(r"\s+([।?!,])", r"\1", t)
+    t = re.sub(r"\s+", " ", t).strip(" ,")
+    if t and t[-1] not in "।?!":
+        t += "।"
+    return t
+
+
+def validate_script_text(script: str) -> None:
+    latin = re.findall(r"[A-Za-z]+", script)
+    if latin:
+        raise ValueError(f"script still has Roman/English words {latin[:5]}. Write them in Devanagari or use Hindi words")
+    if re.search(r"[0-9]", script):
+        raise ValueError("script has digits. Write numbers as Hindi words")
+    words = script.split()
+    if not 30 <= len(words) <= 46:
+        raise ValueError(f"script has {len(words)} words, it must be 32 to 42")
+    for sentence in re.split(r"[।?!]", script):
+        if len(sentence.split()) > 14:
+            raise ValueError("a sentence is longer than 14 words. Use short spoken sentences")
+    hits = [p for p in CLAIM_PATTERNS if p in script]
+    if hits:
+        raise ValueError(f"script contains medical-claim wording {hits}. Say 'चरक के अनुसार' / 'परंपरा में' instead")
+
+
+def clean_content(data: dict) -> dict:
+    for key in ("topic", "script", "scenes", "telegram_caption"):
+        if not data.get(key):
+            raise ValueError(f"missing key '{key}'")
+    data["script"] = normalize_for_tts(str(data["script"]))
+    validate_script_text(data["script"])
+    scenes = [str(s).strip() for s in data["scenes"] if str(s).strip()]
+    if len(scenes) < SCENE_COUNT:
+        raise ValueError(f"need {SCENE_COUNT} scene prompts, got {len(scenes)}")
+    data["scenes"] = scenes[:SCENE_COUNT]
+    data.setdefault("pexels_query", "ayurveda herbs")
+    return data
+
+
+def build_prompt(chapter_info: dict, previously_covered: list[str]) -> str:
+    avoid_str = ", ".join(previously_covered) if previously_covered else "None"
+    return f"""
+Chapter {chapter_info['chapter']}: {chapter_info['name']} ({chapter_info['chatushka']} Chatushka) of Charaka Samhita Sutrasthana.
+Core themes of this chapter: {chapter_info['themes']}
+Topics already covered, do NOT repeat: {avoid_str}
+
+Task: choose ONE real teaching from these themes that an ordinary person can relate to, and write a 12 to 14 second
+vertical-video voice-over about it.
+
+LANGUAGE RULES (the script is read aloud by a Hindi text-to-speech voice):
+1. Pure, simple, spoken Hindi in Devanagari only. No Roman letters, no digits, no emojis, no brackets, no quotes.
+2. No English words at all. Use the Hindi word (समय, आहार, पानी, नींद). Sanskrit terms go in Devanagari with the standard
+   spelling: आयुर्वेद, चरक संहिता, वात, पित्त, कफ, अग्नि, दोष, धातु, पंचकर्म, ओज.
+3. Short sentences of 5 to 10 words, each ending with । (or ? for the hook). Use a comma where a speaker would breathe.
+4. Prefer common words. Avoid long Sanskrit compounds and rare conjunct-heavy words that a voice may mispronounce.
+5. Tone: a calm, friendly vaidya talking to one person. Not a lecture, not hype.
+
+CONTENT RULES:
+1. Structure: (a) hook question the viewer relates to, (b) what Charaka Samhita says about it, (c) one simple safe habit to try
+   today, (d) a one-line takeaway.
+2. 32 to 42 words in total.
+3. Only state what the text of this chapter actually teaches. If you are unsure about a detail, speak at the level of the
+   general principle. NEVER quote or invent a shloka, verse number or statistic.
+4. Say "चरक संहिता के अनुसार" or "आयुर्वेद की परंपरा में". Never say a herb or habit cures, treats or prevents any disease.
+   No doses, no medicines, no "stop your medicine" advice.
+
+STYLE REFERENCE ONLY (different topic, do not reuse its sentences):
+क्या आप भूख लगे बिना ही खा लेते हैं? चरक संहिता कहती है, पिछला भोजन पचने के बाद ही अगला भोजन करना चाहिए। इससे अग्नि संतुलित रहती है। आज सिर्फ एक बार, भूख का इंतज़ार करके खाइए।
+
+Return strictly valid JSON with exactly these keys:
+{{
+  "topic": "Short topic title in English + Sanskrit, e.g. 'Agni and mealtime (Matrashitiya)'",
+  "script": "the Hindi voice-over, first sentence is the hook",
+  "pexels_query": "2-3 word English stock photo keyword like ayurveda herbs tea",
+  "scenes": [
+    "4 English illustration prompts, one per ~3 seconds of the script, in order: hook, teaching, habit, takeaway. Each: warm ancient Indian Ayurveda botanical art style, soft golden light, one clear subject, NO text or words in the image"
+  ],
+  "telegram_caption": "2 short lines in simple Hindi (Devanagari) about the idea, plus a one-line educational disclaimer"
+}}
+"""
+
+
+def build_edit_prompt(draft: dict) -> str:
+    return f"""
+Below is a draft voice-over for a Hindi text-to-speech voice. Act as a native Hindi voice-over editor.
+Make the "script" sound like a real person speaking: natural word order, everyday words, short sentences, easy to
+pronounce, with commas where a speaker pauses. Keep the same idea, keep it 32 to 42 words, and keep every rule:
+Devanagari only, no English or Roman letters, no digits, no quotes, no medical claims, no invented verses.
+Do not make it more dramatic. Fix anything factually shaky by making it more general.
+Return the SAME JSON with the same keys. Only "script" (and "telegram_caption" if it needs it) may change.
+
+DRAFT JSON:
+{json.dumps(draft, ensure_ascii=False, indent=2)}
+"""
 
 
 def get_daily_content(chapter_info: dict, previously_covered: list[str]) -> dict:
-    avoid_str = ", ".join(previously_covered) if previously_covered else "None"
-    prompt = f"""
-Pick ONE fascinating, practical, relatable topic from Charaka Samhita Sutrasthana:
-Chapter {chapter_info['chapter']}: {chapter_info['name']} ({chapter_info['chatushka']} Chatushka)
-Core Themes: {chapter_info['themes']}
-Already covered topics to AVOID: {avoid_str}
-
-Create a crisp 10 to 15-second vertical short video script in natural conversational Hinglish (Devanagari Hindi mixed with simple English words, easy for TTS pronunciation).
-Return strictly valid JSON with these exact keys:
-{{
-  "topic": "Short English+Sanskrit topic title",
-  "hook": "3-6 word catchy Hinglish hook for the first 2 seconds",
-  "script": "22 to 28 words of spoken Hinglish/Hindi narration (10-14 seconds when read aloud). No emojis, no hashtags, no brackets.",
-  "pexels_query": "2-3 word English stock photo keyword like ayurveda herbs tea",
-  "scenes": [
-    "Detailed vertical 9:16 illustration prompt 1 matching the hook, warm ancient Indian Ayurveda aesthetic, botanical art, soft golden lighting, NO text or words in image",
-    "Detailed vertical 9:16 illustration prompt 2 matching the core tip, clean Ayurvedic visual, warm studio lighting, NO text or words in image",
-    "Detailed vertical 9:16 illustration prompt 3 matching the takeaway, peaceful morning wellness mood, NO text or words in image"
-  ],
-  "telegram_caption": "2-line engaging Hinglish summary mentioning Charaka Samhita Sutrasthana Ch. {chapter_info['chapter']} ({chapter_info['name']}) + short educational disclaimer."
-}}
-"""
-    if OPENROUTER_API_KEY:
+    base_prompt = build_prompt(chapter_info, previously_covered)
+    feedback = ""
+    draft = None
+    for attempt in range(1, 4):
         try:
-            print("Generating script via OpenRouter (openrouter/free)...")
-            return generate_script_openrouter(prompt)
-        except Exception as exc:
-            print(f"OpenRouter failed: {exc}")
+            draft = clean_content(call_llm(base_prompt + feedback))
+            break
+        except ValueError as exc:
+            print(f"Draft {attempt} rejected: {exc}")
+            feedback = f"\n\nYour previous answer was rejected because: {exc}. Fix this and return the full JSON again."
+        except RuntimeError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            print(f"Draft {attempt} error: {exc}")
+            time.sleep(3)
+    if draft is None:
+        raise RuntimeError("Could not get a valid script from the LLM after 3 tries.")
 
-    if GEMINI_API_KEY:
-        print("Falling back to Google Gemini API...")
-        return generate_script_gemini(prompt)
+    if EDIT_PASS:
+        try:
+            edited = clean_content(call_llm(build_edit_prompt(draft)))
+            edited["scenes"] = draft["scenes"]
+            edited["pexels_query"] = draft.get("pexels_query", edited.get("pexels_query"))
+            edited["topic"] = draft["topic"]
+            print("Editor pass applied.")
+            return edited
+        except Exception as exc:  # noqa: BLE001
+            print(f"Editor pass skipped, keeping the first draft: {exc}")
+    return draft
 
-    raise RuntimeError("Neither OPENROUTER_API_KEY nor GEMINI_API_KEY succeeded.")
 
-
+# ---------------------------------------------------------------------------
+# 2. Images
+# ---------------------------------------------------------------------------
 def generate_image_cloudflare(prompt: str, out_path: Path) -> bool:
     if not (CF_ACCOUNT_ID and CF_API_TOKEN):
         return False
@@ -191,7 +349,7 @@ def generate_fallback_card(title: str, out_path: Path, idx: int) -> None:
 
 def fetch_scene_images(scenes: list[str], pexels_query: str, topic: str) -> list[Path]:
     paths = []
-    for idx, scene_prompt in enumerate(scenes[:3], start=1):
+    for idx, scene_prompt in enumerate(scenes[:SCENE_COUNT], start=1):
         out_path = WORK_DIR / f"scene_{idx}.png"
         ok = False
         try:
@@ -223,43 +381,9 @@ def fetch_scene_images(scenes: list[str], pexels_query: str, topic: str) -> list
     return paths
 
 
-def fmt_srt_time(seconds: float) -> str:
-    ms = int(round(seconds * 1000))
-    hrs, ms = divmod(ms, 3600000)
-    mins, ms = divmod(ms, 60000)
-    secs, ms = divmod(ms, 1000)
-    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
-
-
-def build_fallback_srt(text: str, duration: float, srt_path: Path) -> None:
-    words = text.split()
-    if not words:
-        return
-    chunk_size = 4
-    chunks = [" ".join(words[i : i + chunk_size]) for i in range(0, len(words), chunk_size)]
-    step = duration / len(chunks)
-    lines = []
-    for i, chunk in enumerate(chunks, start=1):
-        start_t = fmt_srt_time((i - 1) * step)
-        end_t = fmt_srt_time(i * step)
-        lines.append(f"{i}\n{start_t} --> {end_t}\n{chunk}\n")
-    srt_path.write_text("\n".join(lines), encoding="utf-8")
-
-
-async def synthesize_voice_and_subtitles(text: str, audio_path: Path, srt_path: Path) -> None:
-    communicate = edge_tts.Communicate(text, TTS_VOICE, rate="+8%")
-    submaker = edge_tts.SubMaker()
-    with open(audio_path, "wb") as audio_file:
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                audio_file.write(chunk["data"])
-            elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
-                submaker.feed(chunk)
-    srt_text = submaker.get_srt().strip()
-    if srt_text:
-        srt_path.write_text(srt_text + "\n", encoding="utf-8")
-
-
+# ---------------------------------------------------------------------------
+# 3. Voice and captions
+# ---------------------------------------------------------------------------
 def get_audio_duration(audio_path: Path) -> float:
     cmd = [
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -269,110 +393,55 @@ def get_audio_duration(audio_path: Path) -> float:
     return float(res.stdout.strip())
 
 
-def render_video(images: list[Path], audio_path: Path, srt_path: Path, script_text: str, out_video: Path) -> None:
-    duration = max(get_audio_duration(audio_path), 10.0)
-    if not srt_path.exists() or srt_path.stat().st_size < 10:
-        print("Building timed fallback subtitles...")
-        build_fallback_srt(script_text, duration, srt_path)
-
-    seg_dur = duration / len(images)
-    fps = 30
-    frames_per_seg = int(seg_dur * fps) + 10
-
-    filter_parts = []
-    concat_inputs = []
-    for i in range(len(images)):
-        if i % 2 == 0:
-            z_expr = "min(zoom+0.0012,1.15)"
-        else:
-            z_expr = "if(eq(on,1),1.15,max(zoom-0.0012,1.0))"
-        filter_parts.append(
-            f"[{i}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-            f"crop=1080:1920,"
-            f"zoompan=z='{z_expr}':d={frames_per_seg}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},"
-            f"trim=duration={seg_dur:.3f},setpts=PTS-STARTPTS,setsar=1[v{i}]"
-        )
-        concat_inputs.append(f"[v{i}]")
-
-    if srt_path.exists() and srt_path.stat().st_size >= 10:
-        rel_srt = srt_path.relative_to(ROOT).as_posix()
-        filter_parts.append(
-            f"{''.join(concat_inputs)}concat=n={len(images)}:v=1:a=0,"
-            f"subtitles={rel_srt}:force_style='FontName=DejaVu Sans,FontSize=14,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Alignment=2,MarginV=65'[vout]"
-        )
-    else:
-        filter_parts.append(f"{''.join(concat_inputs)}concat=n={len(images)}:v=1:a=0[vout]")
-
-    cmd = ["ffmpeg", "-y"]
-    for img in images:
-        cmd.extend(["-loop", "1", "-t", f"{seg_dur + 0.5:.3f}", "-i", str(img)])
-    cmd.extend(["-i", str(audio_path)])
-    cmd.extend([
-        "-filter_complex", ";".join(filter_parts),
-        "-map", "[vout]",
-        "-map", f"{len(images)}:a",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k",
-        "-shortest",
-        str(out_video),
-    ])
-    subprocess.run(cmd, cwd=str(ROOT), check=True)
+async def _speak(text: str, audio_path: Path, rate: str) -> None:
+    await edge_tts.Communicate(text, TTS_VOICE, rate=rate).save(str(audio_path))
 
 
-def send_to_telegram(video_path: Path, caption: str) -> None:
-    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
-        raise RuntimeError("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.")
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo"
-    with open(video_path, "rb") as vf:
-        resp = requests.post(
-            url,
-            data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024], "supports_streaming": True},
-            files={"video": vf},
-            timeout=120,
-        )
-    resp.raise_for_status()
-    print("Sent video to Telegram successfully!")
+def synthesize_voice(text: str, audio_path: Path) -> float:
+    """Speak the script. If it runs longer than MAX_VOICE_SECONDS, speak it again slightly faster."""
+    m = re.match(r"^([+-]?\d+)%$", TTS_RATE.strip())
+    rate = int(m.group(1)) if m else 0
+    duration = 0.0
+    for attempt in range(1, 5):
+        spoken = False
+        for retry in range(3):
+            try:
+                asyncio.run(_speak(text, audio_path, f"{rate:+d}%"))
+                spoken = audio_path.exists() and audio_path.stat().st_size > 1000
+                if spoken:
+                    break
+            except Exception as exc:  # noqa: BLE001
+                print(f"edge-tts error (try {retry + 1}): {exc}")
+                time.sleep(3)
+        if not spoken:
+            raise RuntimeError("edge-tts could not produce audio")
+        duration = get_audio_duration(audio_path)
+        print(f"Voice: {duration:.1f}s at rate {rate:+d}%")
+        if duration <= MAX_VOICE_SECONDS or rate >= 25:
+            break
+        rate = min(25, rate + int((duration / MAX_VOICE_SECONDS - 1) * 100) + 3)
+    return duration
 
 
-def main() -> None:
-    chapters = load_json(CHAPTERS_FILE)
-    history = load_json(HISTORY_FILE)
-
-    next_ch_num = (int(history.get("last_chapter", 0)) % len(chapters)) + 1
-    chapter_info = next(c for c in chapters if c["chapter"] == next_ch_num)
-    covered = history.get("covered_topics", {}).get(str(next_ch_num), [])
-
-    print(f"Selected Chapter {next_ch_num}: {chapter_info['name']}")
-    content = get_daily_content(chapter_info, covered)
-    print(f"Topic: {content['topic']}")
-
-    images = fetch_scene_images(
-        content["scenes"],
-        content.get("pexels_query", "ayurveda herbs"),
-        content["topic"],
-    )
-
-    audio_path = WORK_DIR / "voiceover.mp3"
-    srt_path = WORK_DIR / "captions.srt"
-    if srt_path.exists():
-        srt_path.unlink()
-    asyncio.run(synthesize_voice_and_subtitles(content["script"], audio_path, srt_path))
-
-    out_video = WORK_DIR / f"charaka_ch{next_ch_num}.mp4"
-    render_video(images, audio_path, srt_path, content["script"], out_video)
-
-    caption = (
-        f"🌿 {content['topic']}\n"
-        f"📖 Charaka Samhita • Sutrasthana Ch. {next_ch_num} ({chapter_info['name']})\n\n"
-        f"{content['telegram_caption']}"
-    )
-    send_to_telegram(out_video, caption)
-
-    history["last_chapter"] = next_ch_num
-    history.setdefault("covered_topics", {}).setdefault(str(next_ch_num), []).append(content["topic"])
-    save_json(HISTORY_FILE, history)
-    print("Updated history.json.")
+FUNCTION_WORDS = {"में", "को", "से", "के", "की", "का", "ने", "पर", "है", "हैं", "हो", "भी", "ही", "तो", "और", "या"}
 
 
-if __name__ == "__main__":
-    main()
+def split_into_phrases(text: str, max_words: int = 5) -> list[str]:
+    """Break the script at commas and sentence ends, then into even chunks of at most max_words.
+    A chunk never starts with a small linking word (में, को, से...), it stays with the word before it."""
+    phrases = []
+    for part in re.split(r"(?<=[।?!,])\s+", text):
+        words = part.strip(" ।?!,").split()
+        if not words:
+            continue
+        k = math.ceil(len(words) / max_words)
+        size = math.ceil(len(words) / k)
+        chunks = [words[i : i + size] for i in range(0, len(words), size)]
+        for a, b in zip(chunks, chunks[1:]):
+            while len(b) > 1 and b[0] in FUNCTION_WORDS and b[0] not in {"और", "या"}:
+                a.append(b.pop(0))
+        phrases.extend(" ".join(c) for c in chunks if c)
+    return phrases
+
+
+def plan_captions(text: str, audio_duration: floa
