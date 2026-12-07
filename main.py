@@ -85,8 +85,8 @@ def call_gemini(prompt: str, system: str) -> dict:
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
         }
         resp = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload, timeout=90)
-        if resp.status_code == 404:
-            last_exc = requests.HTTPError(f"404 for {model_name}")
+        if resp.status_code in (404, 429, 503):
+            last_exc = requests.HTTPError(f"{resp.status_code} for {model_name}")
             continue
         resp.raise_for_status()
         return extract_json_block(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
@@ -203,12 +203,17 @@ def validate_script_text(script: str) -> None:
         raise ValueError(f"script contains medical-claim wording {hits}. Say 'चरक के अनुसार' / 'परंपरा में' instead")
 
 
-def clean_content(data: dict) -> dict:
+def clean_content(data: dict, strict: bool = True) -> dict:
     for key in ("topic", "script", "scenes", "telegram_caption"):
         if not data.get(key):
             raise ValueError(f"missing key '{key}'")
     data["script"] = normalize_for_tts(str(data["script"]))
-    validate_script_text(data["script"])
+    if strict:
+        validate_script_text(data["script"])
+    else:
+        latin = re.findall(r"[A-Za-z]+", data["script"])
+        if latin:
+            raise ValueError(f"script still has Roman/English words {latin[:5]}.")
     scenes = [str(s).strip() for s in data["scenes"] if str(s).strip()]
     if len(scenes) < SCENE_COUNT:
         raise ValueError(f"need {SCENE_COUNT} scene prompts, got {len(scenes)}")
@@ -442,7 +447,7 @@ async def _speak(text: str, audio_path: Path, rate: str) -> None:
     await edge_tts.Communicate(text, TTS_VOICE, rate=rate).save(str(audio_path))
 
 
-def synthesize_voice(text: str, audio_path: Path) -> float:
+def synthesize_voice(text: str, audio_path: Path, max_secs: float = MAX_VOICE_SECONDS) -> float:
     """Speak the script. If it runs longer than MAX_VOICE_SECONDS, speak it again slightly faster."""
     m = re.match(r"^([+-]?\d+)%$", TTS_RATE.strip())
     rate = int(m.group(1)) if m else 0
@@ -462,9 +467,9 @@ def synthesize_voice(text: str, audio_path: Path) -> float:
             raise RuntimeError("edge-tts could not produce audio")
         duration = get_audio_duration(audio_path)
         print(f"Voice: {duration:.1f}s at rate {rate:+d}%")
-        if duration <= MAX_VOICE_SECONDS or rate >= 25:
+        if duration <= max_secs or rate >= 25:
             break
-        rate = min(25, rate + int((duration / MAX_VOICE_SECONDS - 1) * 100) + 3)
+        rate = min(25, rate + int((duration / max_secs - 1) * 100) + 3)
     return duration
 
 
@@ -746,7 +751,7 @@ Return strictly valid JSON with keys: topic, pexels_query, scenes (6 items), tel
         }
     meta["script"] = raw
     meta["is_promo"] = is_promo
-    return clean_content(meta)
+    return clean_content(meta, strict=False)
 
 # ---------------------------------------------------------------------------
 def send_to_telegram(video_path: Path, caption: str) -> None:
@@ -799,7 +804,8 @@ def main() -> None:
     )
 
     audio_path = WORK_DIR / "voiceover.mp3"
-    audio_dur = synthesize_voice(content["script"], audio_path)
+    target_max = max(MAX_VOICE_SECONDS, len(content["script"].split()) * 0.55) if is_custom else MAX_VOICE_SECONDS
+    audio_dur = synthesize_voice(content["script"], audio_path, max_secs=target_max)
     captions = plan_captions(content["script"], audio_dur)
 
     out_video = WORK_DIR / f"charaka_ch{next_ch_num}.mp4"
