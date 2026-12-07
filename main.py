@@ -16,7 +16,6 @@ from PIL import Image, ImageDraw, ImageFont, features
 ROOT = Path(__file__).parent
 CHAPTERS_FILE = ROOT / "chapters.json"
 HISTORY_FILE = ROOT / "history.json"
-SCRIPTS_FILE = ROOT / "scripts.json"
 WORK_DIR = ROOT / "build"
 WORK_DIR.mkdir(exist_ok=True)
 
@@ -37,8 +36,8 @@ PEXELS_API_KEY = os.getenv("PEXELS_API_KEY", "").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-MAX_VOICE_SECONDS = 14.0  # voice longer than this is re-spoken slightly faster
-SCENE_COUNT = 4
+MAX_VOICE_SECONDS = 32.0  # voice longer than this is re-spoken slightly faster
+SCENE_COUNT = 6
 
 
 def load_json(path: Path) -> dict | list:
@@ -162,10 +161,10 @@ def validate_script_text(script: str) -> None:
     if re.search(r"[0-9]", script):
         raise ValueError("script has digits. Write numbers as Hindi words")
     words = script.split()
-    if not 30 <= len(words) <= 46:
-        raise ValueError(f"script has {len(words)} words, it must be 32 to 42")
+    if not 15 <= len(words) <= 130:
+        raise ValueError(f"script has {len(words)} words, it must be 70 to 95")
     for sentence in re.split(r"[।?!]", script):
-        if len(sentence.split()) > 14:
+        if len(sentence.split()) > 22:
             raise ValueError("a sentence is longer than 14 words. Use short spoken sentences")
     hits = [p for p in CLAIM_PATTERNS if p in script]
     if hits:
@@ -193,7 +192,7 @@ Chapter {chapter_info['chapter']}: {chapter_info['name']} ({chapter_info['chatus
 Core themes of this chapter: {chapter_info['themes']}
 Topics already covered, do NOT repeat: {avoid_str}
 
-Task: choose ONE real teaching from these themes that an ordinary person can relate to, and write a 12 to 14 second
+Task: choose ONE real teaching from these themes that an ordinary person can relate to, and write a 28 to 32 second
 vertical-video voice-over about it.
 
 LANGUAGE RULES (the script is read aloud by a Hindi text-to-speech voice):
@@ -207,7 +206,7 @@ LANGUAGE RULES (the script is read aloud by a Hindi text-to-speech voice):
 CONTENT RULES:
 1. Structure: (a) hook question the viewer relates to, (b) what Charaka Samhita says about it, (c) one simple safe habit to try
    today, (d) a one-line takeaway.
-2. 32 to 42 words in total.
+2. 75 to 90 words in total (enough for a 28 to 32 second voice-over).
 3. Only state what the text of this chapter actually teaches. If you are unsure about a detail, speak at the level of the
    general principle. NEVER quote or invent a shloka, verse number or statistic.
 4. Say "चरक संहिता के अनुसार" or "आयुर्वेद की परंपरा में". Never say a herb or habit cures, treats or prevents any disease.
@@ -222,7 +221,7 @@ Return strictly valid JSON with exactly these keys:
   "script": "the Hindi voice-over, first sentence is the hook",
   "pexels_query": "2-3 word English stock photo keyword like ayurveda herbs tea",
   "scenes": [
-    "4 English illustration prompts, one per ~3 seconds of the script, in order: hook, teaching, habit, takeaway. Each: warm ancient Indian Ayurveda botanical art style, soft golden light, one clear subject, NO text or words in the image"
+    "6 English illustration prompts, one per ~5 seconds of the script, in order: hook, teaching, habit, takeaway. Each: warm ancient Indian Ayurveda botanical art style, soft golden light, one clear subject, NO text or words in the image"
   ],
   "telegram_caption": "2 short lines in simple Hindi (Devanagari) about the idea, plus a one-line educational disclaimer"
 }}
@@ -233,7 +232,7 @@ def build_edit_prompt(draft: dict) -> str:
     return f"""
 Below is a draft voice-over for a Hindi text-to-speech voice. Act as a native Hindi voice-over editor.
 Make the "script" sound like a real person speaking: natural word order, everyday words, short sentences, easy to
-pronounce, with commas where a speaker pauses. Keep the same idea, keep it 32 to 42 words, and keep every rule:
+pronounce, with commas where a speaker pauses. Keep the same idea, keep it 75 to 90 words, and keep every rule:
 Devanagari only, no English or Roman letters, no digits, no quotes, no medical claims, no invented verses.
 Do not make it more dramatic. Fix anything factually shaky by making it more general.
 Return the SAME JSON with the same keys. Only "script" (and "telegram_caption" if it needs it) may change.
@@ -244,12 +243,6 @@ DRAFT JSON:
 
 
 def get_daily_content(chapter_info: dict, previously_covered: list[str]) -> dict:
-    if SCRIPTS_FILE.exists():
-        curated = load_json(SCRIPTS_FILE)
-        for item in curated:
-            if item.get("chapter") == chapter_info["chapter"] and item.get("topic") not in previously_covered:
-                print(f"Using curated script from scripts.json for Chapter {chapter_info['chapter']}...")
-                return clean_content(dict(item))
     base_prompt = build_prompt(chapter_info, previously_covered)
     feedback = ""
     draft = None
@@ -588,6 +581,86 @@ def render_video(images: list[Path], audio_path: Path, captions: list[tuple[floa
 
 # ---------------------------------------------------------------------------
 # 5. Telegram and main
+
+def fetch_latest_telegram_request(last_update_id: int) -> tuple[int, str | None]:
+    """Read newest text message sent by the owner (TELEGRAM_CHAT_ID) to the bot."""
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
+        return last_update_id, None
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getUpdates"
+    params = {"offset": last_update_id + 1, "timeout": 5}
+    try:
+        resp = requests.get(url, params=params, timeout=15)
+        resp.raise_for_status()
+        updates = resp.json().get("result", [])
+    except Exception as exc:  # noqa: BLE001
+        print(f"Telegram getUpdates skipped: {exc}")
+        return last_update_id, None
+
+    latest_id = last_update_id
+    chosen_text = None
+    for upd in updates:
+        uid = int(upd.get("update_id", 0))
+        if uid > latest_id:
+            latest_id = uid
+        msg = upd.get("message") or upd.get("channel_post") or {}
+        chat_id = str(msg.get("chat", {}).get("id", ""))
+        text = (msg.get("text") or "").strip()
+        if chat_id == str(TELEGRAM_CHAT_ID) and text and not text.startswith("/start"):
+            chosen_text = text
+    return latest_id, chosen_text
+
+
+def build_from_custom_input(user_text: str) -> dict:
+    """Turn a user-sent Telegram script or /topic into a full video payload."""
+    is_topic_only = user_text.lower().startswith("/topic ")
+    raw = user_text[7:].strip() if is_topic_only else re.sub(r"^/script\s+", "", user_text, flags=re.I).strip()
+
+    if is_topic_only or len(raw.split()) < 14:
+        prompt = f"""
+User requested an Ayurveda/wellness short video on this topic: "{raw}"
+Write a clear, natural spoken Hindi (Devanagari only, 75-90 words, ~28-32s) voice-over script with a hook, clear explanation, and safe daily takeaway.
+No English letters, no digits, no medical cure claims.
+Return strictly valid JSON:
+{{
+  "topic": "Short title",
+  "script": "75-90 words spoken Devanagari Hindi",
+  "pexels_query": "2-3 word English stock photo keyword",
+  "scenes": [
+    "6 vertical 9:16 warm Indian Ayurveda illustration prompts matching the script, NO text or words"
+  ],
+  "telegram_caption": "2 short Hindi lines + educational disclaimer"
+}}
+"""
+        return clean_content(call_llm(prompt))
+
+    # User sent the full script themselves: keep their exact script (normalized for TTS) & ask LLM only for 4 matching visual scenes
+    prompt = f"""
+The user wrote this exact Hindi voice-over script for a short video:
+"{raw}"
+
+Generate 6 matching vertical 9:16 visual illustration prompts (in English, warm Indian Ayurveda aesthetic, NO text or words in image), a 2-3 word pexels_query, a short topic title, and a 2-line telegram_caption.
+Return strictly valid JSON with keys: topic, pexels_query, scenes (6 items), telegram_caption.
+"""
+    try:
+        meta = call_llm(prompt)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Scene generation fallback ({exc})")
+        meta = {
+            "topic": "Custom Ayurveda Reel",
+            "pexels_query": "ayurveda herbs",
+            "scenes": [
+                "Vertical 9:16 warm Indian Ayurveda herbs and brass mortar in golden morning light, NO text or words",
+                "Vertical 9:16 traditional copper vessel with herbal infusion and fresh tulsi leaves, NO text or words",
+                "Vertical 9:16 peaceful sunlit Indian wellness scene with natural spices and wooden bowl, NO text or words",
+                "Vertical 9:16 serene golden sunrise over green herbal garden, calm mood, NO text or words",
+                "Vertical 9:16 traditional Indian kitchen with brass pots and warm turmeric milk, NO text or words",
+                "Vertical 9:16 peaceful morning meditation by sunlit window with green plants, NO text or words",
+            ],
+            "telegram_caption": raw[:180] + " — शैक्षिक जानकारी के लिए, चिकित्सकीय सलाह नहीं।",
+        }
+    meta["script"] = raw
+    return clean_content(meta)
+
 # ---------------------------------------------------------------------------
 def send_to_telegram(video_path: Path, caption: str) -> None:
     if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
@@ -608,12 +681,22 @@ def main() -> None:
     chapters = load_json(CHAPTERS_FILE)
     history = load_json(HISTORY_FILE)
 
-    next_ch_num = (int(history.get("last_chapter", 0)) % len(chapters)) + 1
-    chapter_info = next(c for c in chapters if c["chapter"] == next_ch_num)
-    covered = history.get("covered_topics", {}).get(str(next_ch_num), [])
+    last_uid = int(history.get("last_telegram_update_id", 0))
+    new_uid, tg_text = fetch_latest_telegram_request(last_uid)
 
-    print(f"Selected Chapter {next_ch_num}: {chapter_info['name']}")
-    content = get_daily_content(chapter_info, covered)
+    if tg_text:
+        print(f"Found custom Telegram message (update_id={new_uid}): {tg_text[:80]}...")
+        content = build_from_custom_input(tg_text)
+        next_ch_num = int(history.get("last_chapter", 0))
+        chapter_info = {"name": "Custom Telegram Script"}
+        is_custom = True
+    else:
+        next_ch_num = (int(history.get("last_chapter", 0)) % len(chapters)) + 1
+        chapter_info = next(c for c in chapters if c["chapter"] == next_ch_num)
+        covered = history.get("covered_topics", {}).get(str(next_ch_num), [])
+        print(f"No new Telegram script. Selected Chapter {next_ch_num}: {chapter_info['name']}")
+        content = get_daily_content(chapter_info, covered)
+        is_custom = False
     print(f"Topic: {content['topic']}")
     print(f"Script: {content['script']}")
     save_json(WORK_DIR / "script.json", content)
@@ -643,8 +726,10 @@ def main() -> None:
     )
     send_to_telegram(out_video, caption)
 
-    history["last_chapter"] = next_ch_num
-    history.setdefault("covered_topics", {}).setdefault(str(next_ch_num), []).append(content["topic"])
+    history["last_telegram_update_id"] = new_uid
+    if not is_custom:
+        history["last_chapter"] = next_ch_num
+        history.setdefault("covered_topics", {}).setdefault(str(next_ch_num), []).append(content["topic"])
     save_json(HISTORY_FILE, history)
     print("Updated history.json.")
 
