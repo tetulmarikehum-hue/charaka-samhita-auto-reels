@@ -5,6 +5,11 @@ on:
     # Runs daily at 02:30 UTC (08:00 AM IST)
     - cron: '30 2 * * *'
   workflow_dispatch:
+    inputs:
+      custom_text:
+        description: 'Optional custom Hindi script or /topic from Telegram'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -37,16 +42,18 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          GEMINI_MODEL: "gemini-2.5-flash"      # model badalna ho to sirf yahan naam badlo
-          OPENROUTER_MODEL: "openrouter/free"   # backup model
-          TTS_VOICE: "hi-IN-SwaraNeural"   # male voice: hi-IN-MadhurNeural
-          TTS_RATE: "+0%"                  # slower: "-5%"
+          CUSTOM_TEXT: ${{ inputs.custom_text }}
+          GEMINI_MODEL: "gemini-2.5-flash"
+          OPENROUTER_MODEL: "openrouter/free"
+          TTS_VOICE: "hi-IN-SwaraNeural"
+          TTS_RATE: "+0%"
         run: python main.py
 
       - name: Commit updated topic history
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase
           git add history.json
           git diff --staged --quiet || git commit -m "chore: record covered Charaka Sutrasthana topic"
           git push
