@@ -530,21 +530,37 @@ def render_video(images: list[Path], audio_path: Path, captions: list[tuple[floa
 
     filter_parts = []
     concat_inputs = []
-    for i in range(len(images)):
-        if i % 2 == 0:
-            z_expr = f"min(zoom+{step:.6f},1.15)"
-        else:
-            z_expr = f"if(lte(on,1),1.15,max(zoom-{step:.6f},1.0))"
-        filter_parts.append(
-            f"[{i}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-            f"crop=1080:1920,"
-            f"zoompan=z='{z_expr}':d={frames_per_seg}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},"
-            f"setsar=1[v{i}]"
-        )
-        concat_inputs.append(f"[v{i}]")
-
+    fade_dur = 0.45
     n = len(images)
-    filter_parts.append(f"{''.join(concat_inputs)}concat=n={n}:v=1:a=0[vbase]")
+    # Add overlap time for smooth xfade transitions between scenes
+    seg_with_fade = seg_dur + (fade_dur if n > 1 else 0.0)
+    frames_per_seg = max(int(round(seg_with_fade * fps)), 1)
+    step = 0.12 / frames_per_seg
+
+    for i in range(n):
+        if i % 2 == 0:
+            z_expr = f"min(zoom+{step:.6f},1.12)"
+        else:
+            z_expr = f"if(lte(on,1),1.12,max(zoom-{step:.6f},1.0))"
+        # Upscale 3x (3240x5760) before zoompan so sub-pixel rounding eliminates shaky/jittery motion
+        filter_parts.append(
+            f"[{i}:v]scale=3240:5760:force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop=3240:5760,"
+            f"zoompan=z='{z_expr}':d={frames_per_seg}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},"
+            f"setsar=1,format=yuv420p[v{i}]"
+        )
+
+    if n == 1:
+        filter_parts.append("[v0]copy[vbase]")
+    else:
+        prev = "v0"
+        for i in range(1, n):
+            offset = i * seg_dur - fade_dur
+            out_lbl = "vbase" if i == n - 1 else f"xf{i}"
+            filter_parts.append(
+                f"[{prev}][v{i}]xfade=transition=fade:duration={fade_dur:.2f}:offset={max(offset, 0.1):.3f}[{out_lbl}]"
+            )
+            prev = out_lbl
 
     caption_pngs = []
     for k, (_, _, phrase) in enumerate(captions):
