@@ -139,7 +139,7 @@ def normalize_for_tts(text: str) -> str:
     t = text.replace("|", "।")
     for src, dst in LATIN_TO_DEVANAGARI.items():
         t = re.sub(rf"\b{re.escape(src)}\b", dst, t, flags=re.IGNORECASE)
-    t = re.sub(r"[‌‍]", "", t)
+    t = re.sub(r"[​‌‍]", "", t)
     for ch in ("…", "...", "—", "–", ":", ";"):
         t = t.replace(ch, ", ")
     t = re.sub(r"[\"'“”‘’()\[\]{}*_#`~/\\<>@]", "", t)
@@ -444,4 +444,203 @@ def split_into_phrases(text: str, max_words: int = 5) -> list[str]:
     return phrases
 
 
-def plan_captions(text: str, audio_duration: floa
+def plan_captions(text: str, audio_duration: float) -> list[tuple[float, float, str]]:
+    """Caption timing is shared out by phrase length over the real audio length."""
+    phrases = split_into_phrases(text)
+    if not phrases:
+        return []
+    start, end = 0.15, max(audio_duration - 0.2, 1.0)
+    weights = [max(len(p.replace(" ", "")), 1) for p in phrases]
+    total = sum(weights)
+    t = start
+    plan = []
+    for phrase, w in zip(phrases, weights):
+        span = (end - start) * w / total
+        plan.append((t, t + span, phrase))
+        t += span
+    return plan
+
+
+def find_caption_font() -> str:
+    if CAPTION_FONT and Path(CAPTION_FONT).exists():
+        return CAPTION_FONT
+    try:
+        res = subprocess.run(["fc-match", "-f", "%{file}", "Noto Sans Devanagari:bold"],
+                             capture_output=True, text=True, check=True)
+        if "Devanagari" in res.stdout:
+            return res.stdout.strip()
+    except Exception:  # noqa: BLE001
+        pass
+    import glob
+
+    for pattern in (
+        "/usr/share/fonts/**/NotoSansDevanagari-Bold.ttf",
+        "/usr/share/fonts/**/NotoSansDevanagari*.ttf",
+        "/usr/share/fonts/**/Lohit-Devanagari.ttf",
+        "/usr/share/fonts/**/FreeSansBold.ttf",
+    ):
+        hits = glob.glob(pattern, recursive=True)
+        if hits:
+            return hits[0]
+    raise RuntimeError("No Devanagari font found. Install fonts-noto-core or set CAPTION_FONT.")
+
+
+def make_caption_png(phrase: str, out_path: Path) -> None:
+    """Transparent 1080x420 strip with outlined white text. Pillow + raqm shapes Devanagari correctly."""
+    if not features.check("raqm"):
+        print("WARNING: Pillow has no raqm, Hindi letters may be joined wrongly. apt install libraqm0 libfribidi0")
+    engine = ImageFont.Layout.RAQM if features.check("raqm") else ImageFont.Layout.BASIC
+    path = find_caption_font()
+    layer = Image.new("RGBA", (1080, 420), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for size in (84, 76, 68, 60):
+        font = ImageFont.truetype(path, size, layout_engine=engine)
+        lines, cur = [], ""
+        for word in phrase.split():
+            trial = f"{cur} {word}".strip()
+            if d.textlength(trial, font=font) <= 940:
+                cur = trial
+            else:
+                lines.append(cur)
+                cur = word
+        lines.append(cur)
+        if len(lines) <= 2:
+            break
+    lh = int(size * 1.45)
+    y = (420 - lh * len(lines)) // 2
+    for line in lines:
+        tw = d.textlength(line, font=font)
+        d.text(((1080 - tw) / 2, y), line, font=font, fill=(255, 255, 255, 255),
+               stroke_width=5, stroke_fill=(0, 0, 0, 255))
+        y += lh
+    layer.save(out_path)
+
+
+# ---------------------------------------------------------------------------
+# 4. Video
+# ---------------------------------------------------------------------------
+def render_video(images: list[Path], audio_path: Path, captions: list[tuple[float, float, str]], out_video: Path) -> float:
+    audio_dur = get_audio_duration(audio_path)
+    duration = audio_dur + 0.5
+    seg_dur = duration / len(images)
+    fps = 30
+    frames_per_seg = max(int(round(seg_dur * fps)), 1)
+    step = 0.15 / frames_per_seg  # zoom between 1.00 and 1.15 over one scene
+
+    filter_parts = []
+    concat_inputs = []
+    for i in range(len(images)):
+        if i % 2 == 0:
+            z_expr = f"min(zoom+{step:.6f},1.15)"
+        else:
+            z_expr = f"if(lte(on,1),1.15,max(zoom-{step:.6f},1.0))"
+        filter_parts.append(
+            f"[{i}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+            f"crop=1080:1920,"
+            f"zoompan=z='{z_expr}':d={frames_per_seg}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},"
+            f"setsar=1[v{i}]"
+        )
+        concat_inputs.append(f"[v{i}]")
+
+    n = len(images)
+    filter_parts.append(f"{''.join(concat_inputs)}concat=n={n}:v=1:a=0[vbase]")
+
+    caption_pngs = []
+    for k, (_, _, phrase) in enumerate(captions):
+        png = WORK_DIR / f"caption_{k}.png"
+        make_caption_png(phrase, png)
+        caption_pngs.append(png)
+
+    last = "vbase"
+    for k, (t0, t1, _) in enumerate(captions):
+        idx = n + 1 + k  # inputs: n images, 1 audio, then caption strips
+        nxt = f"vc{k}"
+        filter_parts.append(f"[{last}][{idx}:v]overlay=0:1380:enable='between(t,{t0:.3f},{t1:.3f})'[{nxt}]")
+        last = nxt
+    filter_parts.append(f"[{last}]format=yuv420p[vout]")
+    filter_parts.append(f"[{n}:a]apad=pad_dur=0.5[aout]")
+
+    cmd = ["ffmpeg", "-y"]
+    for img in images:
+        cmd.extend(["-i", str(img)])  # one frame per image; zoompan makes the frames
+    cmd.extend(["-i", str(audio_path)])
+    for png in caption_pngs:
+        cmd.extend(["-i", str(png)])
+    cmd.extend([
+        "-filter_complex", ";".join(filter_parts),
+        "-map", "[vout]", "-map", "[aout]",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "128k",
+        "-movflags", "+faststart",
+        "-t", f"{duration:.3f}",
+        str(out_video),
+    ])
+    subprocess.run(cmd, cwd=str(ROOT), check=True)
+    return duration
+
+
+# ---------------------------------------------------------------------------
+# 5. Telegram and main
+# ---------------------------------------------------------------------------
+def send_to_telegram(video_path: Path, caption: str) -> None:
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
+        raise RuntimeError("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.")
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo"
+    with open(video_path, "rb") as vf:
+        resp = requests.post(
+            url,
+            data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024], "supports_streaming": True},
+            files={"video": vf},
+            timeout=120,
+        )
+    resp.raise_for_status()
+    print("Sent video to Telegram successfully!")
+
+
+def main() -> None:
+    chapters = load_json(CHAPTERS_FILE)
+    history = load_json(HISTORY_FILE)
+
+    next_ch_num = (int(history.get("last_chapter", 0)) % len(chapters)) + 1
+    chapter_info = next(c for c in chapters if c["chapter"] == next_ch_num)
+    covered = history.get("covered_topics", {}).get(str(next_ch_num), [])
+
+    print(f"Selected Chapter {next_ch_num}: {chapter_info['name']}")
+    content = get_daily_content(chapter_info, covered)
+    print(f"Topic: {content['topic']}")
+    print(f"Script: {content['script']}")
+    save_json(WORK_DIR / "script.json", content)
+
+    images = fetch_scene_images(
+        content["scenes"],
+        content.get("pexels_query", "ayurveda herbs"),
+        content["topic"],
+    )
+
+    audio_path = WORK_DIR / "voiceover.mp3"
+    audio_dur = synthesize_voice(content["script"], audio_path)
+    captions = plan_captions(content["script"], audio_dur)
+
+    out_video = WORK_DIR / f"charaka_ch{next_ch_num}.mp4"
+    total = render_video(images, audio_path, captions, out_video)
+    print(f"Video ready: {out_video.name} ({total:.1f}s)")
+
+    if DRY_RUN:
+        print("DRY_RUN=1: skipping Telegram and history.")
+        return
+
+    caption = (
+        f"🌿 {content['topic']}\n"
+        f"📖 Charaka Samhita • Sutrasthana Ch. {next_ch_num} ({chapter_info['name']})\n\n"
+        f"{content['telegram_caption']}"
+    )
+    send_to_telegram(out_video, caption)
+
+    history["last_chapter"] = next_ch_num
+    history.setdefault("covered_topics", {}).setdefault(str(next_ch_num), []).append(content["topic"])
+    save_json(HISTORY_FILE, history)
+    print("Updated history.json.")
+
+
+if __name__ == "__main__":
+    main()
