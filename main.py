@@ -1,8 +1,11 @@
-"""Ayurveda Dravyaguna auto-reels.
+"""Ayurveda auto-reels (Dravya + Vyadhi).
 
-Every run makes ONE reel about one drug from drugs.json: a vaid teaches three students (2D characters with
-lip-sync and moving hands), with a hook question, info board, captions and an app CTA. The reel is sent to Telegram.
-GitHub Actions runs it twice a day (8 hours apart). The Cloudflare worker can also trigger it from Telegram.
+Two reels per day:
+  • Morning (08:00 IST) → one Dravya (drug) from drugs.json
+  • Evening (16:00 IST) → one Vyadhi (disease) from vyadhis.json
+
+Each reel is a classroom scene: vaid + 3 students, lip-sync, gestures, info board, strong hook, app CTA.
+Telegram delivery + optional on-demand triggers via Cloudflare Worker.
 """
 import base64
 import difflib
@@ -28,6 +31,7 @@ from characters import build_all as build_characters
 
 ROOT = Path(__file__).parent
 DRUGS_FILE = ROOT / "drugs.json"
+VYADHIS_FILE = ROOT / "vyadhis.json"
 HISTORY_FILE = ROOT / "history.json"
 WORK_DIR = ROOT / "build"
 ASSETS = ROOT / "assets"
@@ -37,6 +41,8 @@ HERB_DIR = ASSETS / "herbs"
 CHAR_DIR = ASSETS / "characters"
 for _d in (WORK_DIR, BG_DIR, HERB_DIR):
     _d.mkdir(parents=True, exist_ok=True)
+
+import vyadhi as VY
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
@@ -64,7 +70,9 @@ VOICES = {
 SR = 24000
 LEAD_IN, GAP, TAIL = 0.45, 0.28, 0.9
 MAX_REEL_SECONDS = 58.0
-CTA_TEXT = "ऐसे ही और द्रव्य सीखिए, हमारे आयुर्वेद ऐप में।"
+CTA_TEXT_DRUG = "ऐसे ही और द्रव्य सीखिए, हमारे आयुर्वेद ऐप में।"
+CTA_TEXT_VYADHI = "ऐसी ही और व्याधियाँ समझिए, हमारे आयुर्वेद ऐप में।"
+CTA_TEXT = CTA_TEXT_DRUG  # default, overridden per reel type
 
 
 def load_json(path: Path):
@@ -508,9 +516,13 @@ def ai_image(prompt: str, out_path: Path, seed: int, w: int, h: int) -> bool:
 
 
 def get_background() -> Image.Image:
+    # Prefer rich pre-made backgrounds, then AI, then procedural
+    for name in ("gurukul_warm.png", "gurukul_evening.png", "gurukul.png", "simple_warm.png"):
+        path = BG_DIR / name
+        if path.exists() and _valid_image(path):
+            print(f"Background: {name}")
+            return Image.open(path).convert("RGB")
     path = BG_DIR / "gurukul.png"
-    if path.exists() and _valid_image(path):
-        return Image.open(path).convert("RGB")
     if not OFFLINE_DEMO:
         prompt = ("Flat 2D cartoon illustration, interior of a traditional Indian Ayurveda gurukul classroom, warm golden sunlight "
                   "through an arched window, wooden shelves with herb jars, hanging marigold garlands, terracotta floor, cozy, "
@@ -518,7 +530,10 @@ def get_background() -> Image.Image:
         if ai_image(prompt, path, 11, 720, 1280):
             return Image.open(path).convert("RGB")
     print("Using the built-in gurukul background.")
-    return V.procedural_background()
+    # fallbacks from visuals
+    if hasattr(V, "make_fallback_bg"):
+        return V.make_fallback_bg()
+    return V.procedural_background() if hasattr(V, "procedural_background") else V.make_fallback_bg()
 
 
 def get_herb(idx: int, drug: dict) -> Image.Image:
@@ -693,7 +708,7 @@ def send_to_telegram(video_path: Path, caption: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 6. Main
+# 6. Main – supports both Dravya (drug) and Vyadhi (disease) reels
 # ---------------------------------------------------------------------------
 def ensure_characters() -> None:
     if not (CHAR_DIR / "vaid_head.png").exists():
@@ -701,64 +716,176 @@ def ensure_characters() -> None:
         build_characters(CHAR_DIR)
 
 
-def parse_request(text: str, drugs: list, history: dict):
-    """Returns (mode, payload). mode: next | drug | script | invalid"""
-    t = text.strip()
+def decide_reel_type(history: dict) -> str:
+    """Alternate: morning-ish run → drug, evening-ish → vyadhi.
+    Also respects explicit CUSTOM_TEXT commands.
+    """
+    # If user forced a type via env
+    forced = os.getenv("REEL_TYPE", "").strip().lower()
+    if forced in ("drug", "dravya", "vyadhi", "disease"):
+        return "vyadhi" if forced in ("vyadhi", "disease") else "drug"
+
+    # Look at last made item
+    made = history.get("made") or []
+    if not made:
+        return "drug"
+    last = made[-1]
+    last_type = last.get("type") or ("vyadhi" if last.get("vyadhi") else "drug")
+    return "vyadhi" if last_type == "drug" else "drug"
+
+
+def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
+    """Returns (reel_type, mode, payload).
+    reel_type: drug | vyadhi
+    mode: next | named | script | invalid
+    """
+    t = (text or "").strip()
     low = t.lower()
-    if not t or low.startswith("/next"):
-        return "next", None
-    for prefix in ("/drug", "/द्रव्य", "/dravya"):
-        if low.startswith(prefix):
-            q = t[len(prefix):].strip()
-            idx = find_drug(drugs, q)
-            return ("drug", idx) if idx is not None else ("invalid", q)
+
+    # Explicit type prefixes
+    if low.startswith("/vyadhi") or low.startswith("/disease") or low.startswith("/व्याधि"):
+        q = t.split(maxsplit=1)[1] if " " in t else ""
+        if not q or q.lower() in ("next", "/next"):
+            return "vyadhi", "next", None
+        idx = VY.find_vyadhi(vyadhis, q)
+        return ("vyadhi", "named", idx) if idx is not None else ("vyadhi", "invalid", q)
+
+    if low.startswith("/drug") or low.startswith("/dravya") or low.startswith("/द्रव्य"):
+        q = t.split(maxsplit=1)[1] if " " in t else ""
+        if not q or q.lower() in ("next", "/next"):
+            return "drug", "next", None
+        idx = find_drug(drugs, q)
+        return ("drug", "named", idx) if idx is not None else ("drug", "invalid", q)
+
     if low.startswith("/script"):
-        return "script", t[7:].strip()
+        return "drug", "script", t[7:].strip()
+
+    if low.startswith("/next") or not t:
+        # automatic alternation
+        rtype = decide_reel_type(history)
+        return rtype, "next", None
+
     if t.startswith("/"):
-        return "invalid", t
+        return "drug", "invalid", t
+
+    # Try drug name first, then vyadhi
     idx = find_drug(drugs, t)
     if idx is not None:
-        return "drug", idx
+        return "drug", "named", idx
+    idx = VY.find_vyadhi(vyadhis, t)
+    if idx is not None:
+        return "vyadhi", "named", idx
+
     if len(t.split()) >= 14:
-        return "script", t
-    return "invalid", t
+        return "drug", "script", t
+    return "drug", "invalid", t
+
+
+def get_vyadhi_dialogue(v: dict, cards: dict, history: dict) -> dict:
+    if OFFLINE_DEMO:
+        return VY.template_vyadhi_dialogue(v, cards)
+    prompt = VY.build_vyadhi_prompt(v, cards, history.get("recent_hooks", []))
+    feedback, draft = "", None
+    for attempt in range(1, 4):
+        try:
+            raw = call_llm(prompt + feedback, system=VY.VYADHI_SYSTEM)
+            # reuse clean_dialogue style validation lightly
+            lines = raw.get("lines") or []
+            if len(lines) < 4:
+                raise ValueError("too few lines")
+            for ln in lines:
+                ln["text"] = normalize_for_tts(ln.get("text", ""))
+                validate_line(ln["text"])
+            raw["hook_text"] = normalize_for_tts(raw.get("hook_text") or lines[0]["text"])
+            raw["telegram_caption"] = normalize_for_tts(raw.get("telegram_caption") or "")
+            draft = raw
+            break
+        except ValueError as exc:
+            print(f"Vyadhi draft {attempt} rejected: {exc}")
+            feedback = f"\n\nPrevious answer rejected: {exc}. Fix and return full JSON."
+        except Exception as exc:
+            print(f"Vyadhi draft {attempt} error: {exc}")
+            time.sleep(2)
+    if draft is None:
+        print("Using vyadhi template script.")
+        return VY.template_vyadhi_dialogue(v, cards)
+    return draft
 
 
 def main() -> None:
     ensure_characters()
     drugs = load_json(DRUGS_FILE)
+    vyadhis_raw = load_json(VYADHIS_FILE)
+    vyadhis = vyadhis_raw["chapters"] if isinstance(vyadhis_raw, dict) else vyadhis_raw
+
     history = load_json(HISTORY_FILE) if HISTORY_FILE.exists() else {}
     history.setdefault("next_drug_index", 0)
+    history.setdefault("next_vyadhi_index", 0)
     history.setdefault("made", [])
     history.setdefault("recent_hooks", [])
 
-    mode, payload = parse_request(CUSTOM_TEXT, drugs, history)
+    reel_type, mode, payload = parse_request(CUSTOM_TEXT, drugs, vyadhis, history)
+
     if mode == "invalid":
         print(f"Could not understand request: {payload}")
-        send_message(f"⚠️ '{payload}' naam ka koi dravya nahi mila. Dravya ka naam (jaise: अगुरू ya Agaru) bhejiye, "
-                     f"ya /next likhiye. Poori script ke liye /script ke baad likhiye.")
+        send_message(
+            f"⚠️ '{payload}' samajh nahi aaya.\n"
+            f"• Dravya: नाम भेजें या /drug अश्वगंधा\n"
+            f"• Vyadhi: /vyadhi श्वास या /vyadhi next\n"
+            f"• /next → automatic next (drug/vyadhi alternate)\n"
+            f"• /script <text> → custom script"
+        )
         return
 
-    idx = None
+    # ------------------------------------------------------------------
+    # Build content for the chosen type
+    # ------------------------------------------------------------------
     if mode == "script":
         dialogue = custom_script_dialogue(payload)
-        drug, cards = {"dravya_naam": "आयुर्वेद ज्ञान (Ayurveda)", "botanical_name": "Ayurveda", "family": ""}, {}
+        title_hi, title_sub, title_family = "आयुर्वेद ज्ञान", "Ayurveda", ""
+        cards = {}
         herb_idx = 999
-    else:
+        topic_name = "आयुर्वेद ज्ञान"
+        cta_text = CTA_TEXT_DRUG
+        topic_key = "custom"
+        idx = None
+    elif reel_type == "vyadhi":
+        idx = int(history["next_vyadhi_index"]) % len(vyadhis) if mode == "next" else int(payload)
+        v = vyadhis[idx]
+        cards = VY.build_vyadhi_cards(v)
+        dialogue = get_vyadhi_dialogue(v, cards, history)
+        title_hi = VY.spoken_vyadhi_name(v)
+        title_sub = v.get("disease_name_english", "")
+        title_family = ""
+        herb_idx = 9000 + (idx % 50)  # separate namespace so drug herb images are not mixed
+        topic_name = title_hi
+        cta_text = CTA_TEXT_VYADHI
+        topic_key = f"vyadhi_{idx}"
+        print(f"Vyadhi [{idx}]: {v.get('disease_name_hindi')}")
+    else:  # drug
         idx = int(history["next_drug_index"]) % len(drugs) if mode == "next" else int(payload)
         drug = drugs[idx]
-        cards_raw = build_cards(drug)
-        cards = cards_raw
+        cards = build_cards(drug)
         dialogue = get_dialogue(drug, cards, history)
+        title_hi, title_sub = split_name(drug["dravya_naam"])
+        title_family = drug.get("family", "")
         herb_idx = idx
-    hi_name, lat_name = split_name(drug["dravya_naam"])
-    print(f"Drug [{idx}]: {drug['dravya_naam']}")
-    for l in dialogue["lines"]:
-        print(f"  {l['who']:8s} [{l['card'] or '-':8s}] {l['text']}")
+        topic_name = title_hi
+        cta_text = CTA_TEXT_DRUG
+        topic_key = f"drug_{idx}"
+        print(f"Drug [{idx}]: {drug['dravya_naam']}")
 
-    # CTA line is always added by code, so every reel ends with the app invitation
-    lines = list(dialogue["lines"]) + [{"who": "vaid", "text": CTA_TEXT, "card": "cta"}]
-    save_json(WORK_DIR / "script.json", {"drug": drug["dravya_naam"], "lines": lines, "hook_text": dialogue["hook_text"]})
+    for l in dialogue["lines"]:
+        print(f"  {l['who']:8s} [{l.get('card') or '-':8s}] {l['text']}")
+
+    # CTA always appended by code
+    lines = list(dialogue["lines"]) + [{"who": "vaid", "text": cta_text, "card": "cta"}]
+    save_json(WORK_DIR / "script.json", {
+        "type": reel_type if mode != "script" else "script",
+        "topic": topic_name,
+        "lines": lines,
+        "hook_text": dialogue["hook_text"],
+    })
 
     wav_path, timeline, duration, env = build_audio(lines)
     if duration > MAX_REEL_SECONDS:
@@ -768,21 +895,33 @@ def main() -> None:
 
     line_objs = []
     for (l, start, end) in timeline:
-        line_objs.append(animator.LineT(who=l["who"], start=start, end=end, card=l["card"], phrases=plan_phrases(l["text"], start, end)))
+        line_objs.append(animator.LineT(
+            who=l["who"], start=start, end=end,
+            card=l.get("card", ""), phrases=plan_phrases(l["text"], start, end),
+        ))
 
     card_imgs = {k: V.make_card(title, rows) for k, (title, rows) in cards.items()}
     if "intro" not in card_imgs:
-        card_imgs["intro"] = V.make_card("आज का पाठ", [hi_name])
+        card_imgs["intro"] = V.make_card("आज का पाठ", [title_hi])
+
     app_imgs = get_app_images()
-    cta_card = V.make_card("आयुर्वेद ऐप", ["और भी द्रव्य सीखिए", "प्ले स्टोर से ऐप डाउनलोड करें"])
+    if reel_type == "vyadhi":
+        cta_card = V.make_card("आयुर्वेद ऐप", ["और व्याधियाँ समझिए", "प्ले स्टोर से ऐप डाउनलोड करें"])
+        # For vyadhi we still show a board picture – use fallback herb art or a simple badge
+        board_pic = get_herb(herb_idx, {"dravya_naam": title_hi, "botanical_name": title_sub})
+    else:
+        cta_card = V.make_card("आयुर्वेद ऐप", ["और भी द्रव्य सीखिए", "प्ले स्टोर से ऐप डाउनलोड करें"])
+        board_pic = get_herb(herb_idx, drugs[idx] if idx is not None and reel_type == "drug" else {"dravya_naam": title_hi})
+
     scene = animator.Scene(
-        lines=line_objs, envelope=env, duration=duration, background=get_background(), herb=get_herb(herb_idx, drug),
-        title_layer=V.make_title(re.sub(r"\s*-\s*", " - ", hi_name), drug.get("botanical_name", ""), drug.get("family", "")),
+        lines=line_objs, envelope=env, duration=duration,
+        background=get_background(), herb=board_pic,
+        title_layer=V.make_title(re.sub(r"\s*-\s*", " - ", title_hi), title_sub, title_family),
         hook_layer=V.make_hook_banner(dialogue["hook_text"]), cards=card_imgs,
-        cta_images=app_imgs or [get_herb(herb_idx, drug)], cta_card=cta_card, cta_start=timeline[-1][1],
+        cta_images=app_imgs or [board_pic], cta_card=cta_card, cta_start=timeline[-1][1],
     )
 
-    out_video = WORK_DIR / f"reel_{(idx if idx is not None else 'custom')}.mp4"
+    out_video = WORK_DIR / f"reel_{topic_key}.mp4"
     t0 = time.time()
     animator.render_video(scene, wav_path, out_video)
     print(f"Video ready: {out_video.name} ({duration:.1f}s, rendered in {time.time() - t0:.0f}s)")
@@ -791,18 +930,31 @@ def main() -> None:
         print("Dry run: skipping Telegram and history.")
         return
 
-    cap_name = hi_name if idx is not None else "आयुर्वेद ज्ञान"
-    caption = (f"🌿 {cap_name}\n{dialogue['telegram_caption']}\n\n"
-               f"📲 ऐप: {PLAY_STORE_URL}\n\n#आयुर्वेद #द्रव्यगुण #Ayurveda\n"
-               f"ℹ️ शैक्षिक जानकारी, चिकित्सकीय सलाह नहीं।")
+    if reel_type == "vyadhi":
+        caption = (
+            f"🩺 {title_hi}\n{dialogue['telegram_caption']}\n\n"
+            f"📲 ऐप: {PLAY_STORE_URL}\n\n#आयुर्वेद #व्याधि #Ayurveda\n"
+            f"ℹ️ शैक्षिक जानकारी, चिकित्सकीय सलाह नहीं।"
+        )
+    else:
+        caption = (
+            f"🌿 {title_hi}\n{dialogue['telegram_caption']}\n\n"
+            f"📲 ऐप: {PLAY_STORE_URL}\n\n#आयुर्वेद #द्रव्यगुण #Ayurveda\n"
+            f"ℹ️ शैक्षिक जानकारी, चिकित्सकीय सलाह नहीं।"
+        )
     send_to_telegram(out_video, caption)
 
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
-    history["made"] = (history["made"] + [{"index": idx, "drug": drug["dravya_naam"], "mode": mode, "utc": stamp}])[-60:]
+    entry = {"type": reel_type if mode != "script" else "script", "index": idx,
+             "topic": topic_name, "mode": mode, "utc": stamp}
+    history["made"] = (history["made"] + [entry])[-80:]
     if mode != "script":
-        history["recent_hooks"] = (history["recent_hooks"] + [dialogue["hook_text"]])[-12:]
+        history["recent_hooks"] = (history["recent_hooks"] + [dialogue["hook_text"]])[-16:]
     if mode == "next":
-        history["next_drug_index"] = (idx + 1) % len(drugs)
+        if reel_type == "vyadhi":
+            history["next_vyadhi_index"] = (idx + 1) % len(vyadhis)
+        else:
+            history["next_drug_index"] = (idx + 1) % len(drugs)
     save_json(HISTORY_FILE, history)
     print("Updated history.json.")
 
@@ -811,7 +963,11 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:  # noqa: BLE001
-        print(f"FAILED: {exc}", file=sys.stderr)
-        if not SKIP_DELIVERY:
-            send_message(f"⚠️ Reel banane me error aaya: {str(exc)[:300]}")
+        print(f"FATAL: {exc}")
+        import traceback
+        traceback.print_exc()
+        try:
+            send_message(f"⚠️ Reel banate waqt error: {str(exc)[:300]}")
+        except Exception:
+            pass
         raise

@@ -1,14 +1,6 @@
 {
-  "next_drug_index": 1,
-  "made": [
-    {
-      "index": 0,
-      "drug": "अगुरू (Agaru)",
-      "mode": "next",
-      "utc": "2026-12-09 06:02"
-    }
-  ],
-  "recent_hooks": [
-    "गुरुजी, अगुरू पानी में डूबे तो असली क्यों?"
-  ]
+  "next_drug_index": 0,
+  "next_vyadhi_index": 0,
+  "made": [],
+  "recent_hooks": []
 }

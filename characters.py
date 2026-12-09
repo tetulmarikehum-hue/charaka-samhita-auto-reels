@@ -1,17 +1,21 @@
-"""2D character rig drawn in code (no AI needed, so mouth and hands always animate correctly).
+"""Premium 2D character rig – procedural sprites with better anatomy, brows, and hands.
 
-Every part is drawn once at 3x size, shrunk with LANCZOS (smooth edges) and saved as a PNG sprite in
-assets/characters/. main.py/animator.py load those sprites and move them every frame.
+Every part is drawn once at 3x size, shrunk with LANCZOS and saved as PNG sprites.
 Run `python characters.py` to (re)generate all sprites.
 """
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(__file__).parent / "assets" / "characters"
 SS = 3  # supersampling factor
 
-SKIN_TONES = {"vaid": (222, 168, 120), "boy": (205, 150, 105), "girl": (232, 180, 135), "boy2": (190, 135, 95)}
+SKIN_TONES = {
+    "vaid": (222, 168, 120),
+    "boy": (205, 150, 105),
+    "girl": (232, 180, 135),
+    "boy2": (190, 135, 95),
+}
 OUTLINE = (58, 36, 24, 255)
 
 
@@ -48,67 +52,67 @@ def shade(c, f):
 
 
 # ---------------------------------------------------------------------------
-# Sprite definitions. Sizes are the final pixel sizes (before main-scene scaling).
+# Sprite definitions
 # ---------------------------------------------------------------------------
 HEAD_W, HEAD_H = 260, 300
 
 
 def head_sprite(kind: str, skin, hair, beard=False):
-    """Head without eyes and mouth (those are separate, animated sprites)."""
+    """Head without eyes, mouth or brows (those are separate animated sprites)."""
     w, h = HEAD_W, HEAD_H
     im = _canvas(w, h)
     d = ImageDraw.Draw(im)
     # ears
     _ell(d, (14, 150, 52, 205), skin, OUTLINE, 3)
     _ell(d, (208, 150, 246, 205), skin, OUTLINE, 3)
-    if kind == "vaid":
-        # long white hair behind + beard
-        _ell(d, (22, 40, 238, 290), (236, 236, 232, 255), OUTLINE, 3) if beard else None
+    if kind == "vaid" and beard:
+        _ell(d, (22, 40, 238, 290), (236, 236, 232, 255), OUTLINE, 3)
     # face
     _ell(d, (32, 40, 228, 285), skin, OUTLINE, 4)
     if beard:
         white = (240, 240, 236, 255)
-        # beard wraps jaw, leaves a space for the mouth sprite
         _poly(d, [(40, 170), (70, 215), (95, 262), (130, 292), (165, 262), (190, 215), (220, 170),
                   (222, 215), (195, 275), (130, 300), (65, 275), (38, 215)], white, OUTLINE)
         _ell(d, (78, 178, 182, 208), white, None)  # moustache
-        _ell(d, (88, 186, 172, 204), skin, None)  # opening where the mouth lives
+        _ell(d, (88, 186, 172, 204), skin, None)   # opening for mouth
         _ell(d, (60, 170, 130, 196), white, OUTLINE, 2)
         _ell(d, (130, 170, 200, 196), white, OUTLINE, 2)
     # hair / headgear
     if kind == "vaid":
         _poly(d, [(36, 120), (50, 55), (130, 22), (210, 55), (224, 120), (206, 90), (130, 66), (54, 90)],
               (240, 240, 236, 255), OUTLINE)
-        # saffron pagdi band
         _rrect(d, (40, 30, 220, 82), 26, (238, 130, 36, 255), OUTLINE, 3)
         _ell(d, (110, 36, 150, 70), (250, 190, 70, 255), OUTLINE, 2)
     elif kind == "girl":
-        _ell(d, (24, 24, 236, 170), hair, OUTLINE, 3)  # hair top
-        _rrect(d, (22, 90, 60, 260), 18, hair, OUTLINE, 3)  # side hair left
-        _rrect(d, (200, 90, 238, 260), 18, hair, OUTLINE, 3)  # side hair right
-        # face re-drawn so hair frames it
+        _ell(d, (24, 24, 236, 170), hair, OUTLINE, 3)
+        _rrect(d, (22, 90, 60, 260), 18, hair, OUTLINE, 3)
+        _rrect(d, (200, 90, 238, 260), 18, hair, OUTLINE, 3)
         _ell(d, (44, 72, 216, 282), skin, OUTLINE, 3)
         _poly(d, [(48, 100), (130, 60), (212, 100), (200, 118), (130, 88), (60, 118)], hair)
-        _ell(d, (120, 90, 140, 108), (230, 60, 90, 255))  # bindi on forehead
+        _ell(d, (120, 90, 140, 108), (230, 60, 90, 255))  # bindi
     else:
         _ell(d, (30, 18, 230, 150), hair, OUTLINE, 3)
         _poly(d, [(34, 110), (60, 92), (130, 70), (200, 92), (226, 110), (226, 70), (130, 28), (34, 70)], hair)
-        _ell(d, (118, 96, 142, 112), (200, 50, 50, 255)) if kind == "boy" else None
+        if kind == "boy":
+            _ell(d, (118, 96, 142, 112), (200, 50, 50, 255))
     if kind == "vaid":
-        # tilak
         _rrect(d, (122, 92, 138, 138), 6, (190, 40, 40, 255))
         _rrect(d, (100, 100, 160, 106), 3, (250, 245, 235, 255))
     return _fin(im, w, h)
 
 
-def eyes_sprite(open_=True, w=170, h=60, brow_raise=0, glasses=False):
+def eyes_sprite(open_=True, w=170, h=60, brow_raise=0, glasses=False, look_x=0):
+    """look_x: -1 left … 0 center … +1 right (pupil offset)."""
     im = _canvas(w, h)
     d = ImageDraw.Draw(im)
+    pupil_shift = int(look_x * 7)
     for cx in (38, 132):
         if open_:
             _ell(d, (cx - 24, 14, cx + 24, 52), (255, 255, 255, 255), OUTLINE, 3)
-            _ell(d, (cx - 11, 20, cx + 11, 46), (50, 30, 20, 255))
-            _ell(d, (cx - 4, 24, cx + 2, 30), (255, 255, 255, 255))
+            # iris
+            _ell(d, (cx - 11 + pupil_shift, 20, cx + 11 + pupil_shift, 46), (50, 30, 20, 255))
+            # highlight
+            _ell(d, (cx - 4 + pupil_shift, 24, cx + 2 + pupil_shift, 30), (255, 255, 255, 255))
         else:
             _line(d, [(cx - 22, 34), (cx, 42), (cx + 22, 34)], OUTLINE, 5)
         by = 6 - brow_raise
@@ -120,11 +124,25 @@ def eyes_sprite(open_=True, w=170, h=60, brow_raise=0, glasses=False):
     return _fin(im, w, h)
 
 
+def brows_sprite(raise_amt=0, w=170, h=40):
+    """Independent brow layer. raise_amt 0=neutral, positive=raised, negative=furrowed."""
+    im = _canvas(w, h)
+    d = ImageDraw.Draw(im)
+    base_y = 22 - raise_amt
+    for cx in (38, 132):
+        # thicker, more expressive brow
+        _line(d, [(cx - 28, base_y + 6), (cx - 8, base_y - 2), (cx + 8, base_y - 2), (cx + 28, base_y + 6)],
+              (55, 38, 28, 255), 7)
+    return _fin(im, w, h)
+
+
 MOUTH_W, MOUTH_H = 90, 70
 
 
 def mouth_sprite(state: int, mustache=False):
-    """state 0 closed, 1 small, 2 medium, 3 wide open, 4 'O' surprise, 5 smile."""
+    """Expanded visemes:
+    0 closed, 1 small, 2 medium, 3 wide, 4 O-surprise, 5 smile, 6 ee (wide flat), 7 oo (round small)
+    """
     w, h = MOUTH_W, MOUTH_H
     im = _canvas(w, h)
     d = ImageDraw.Draw(im)
@@ -138,13 +156,19 @@ def mouth_sprite(state: int, mustache=False):
     elif state == 4:
         _ell(d, (cx - 15, 14, cx + 15, 58), inside, lip, 5)
         _ell(d, (cx - 9, 36, cx + 9, 54), (210, 90, 100, 255))
+    elif state == 6:  # ee – wide flat
+        _ell(d, (cx - 32, 26, cx + 32, 42), inside, lip, 4)
+        _rrect(d, (cx - 26, 28, cx + 26, 34), 2, (250, 250, 245, 255))
+    elif state == 7:  # oo – small round
+        _ell(d, (cx - 12, 18, cx + 12, 52), inside, lip, 5)
+        _ell(d, (cx - 7, 34, cx + 7, 48), (210, 90, 100, 255))
     else:
-        hh = {1: 14, 2: 28, 3: 44}[state]
-        ww = {1: 24, 2: 30, 3: 34}[state]
+        hh = {1: 14, 2: 28, 3: 44}.get(state, 28)
+        ww = {1: 24, 2: 30, 3: 34}.get(state, 30)
         _ell(d, (cx - ww, 22, cx + ww, 22 + hh), inside, lip, 4)
         if state >= 2:
-            _rrect(d, (cx - ww + 8, 24, cx + ww - 8, 32), 3, (250, 250, 245, 255))  # teeth
-            _ell(d, (cx - 14, 22 + hh - 16, cx + 14, 22 + hh - 2), (215, 95, 105, 255))  # tongue
+            _rrect(d, (cx - ww + 8, 24, cx + ww - 8, 32), 3, (250, 250, 245, 255))
+            _ell(d, (cx - 14, 22 + hh - 16, cx + 14, 22 + hh - 2), (215, 95, 105, 255))
     return _fin(im, w, h)
 
 
@@ -152,75 +176,87 @@ def torso_sprite(kind: str, cloth, accent, w=320, h=360):
     im = _canvas(w, h)
     d = ImageDraw.Draw(im)
     _rrect(d, (62, 10, 258, h - 4), 52, cloth, OUTLINE, 4)
+    # simple shading – darker right side
+    shade_layer = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shade_layer)
+    sd.rectangle(_s([180, 10, 258, h - 4]), fill=(0, 0, 0, 35))
+    im = Image.alpha_composite(im, shade_layer)
+    d = ImageDraw.Draw(im)
+
     if kind == "vaid":
-        # white kurta, saffron angavastra across the chest, dhoti folds
         _poly(d, [(62, 40), (110, 10), (140, 10), (258, 250), (258, 330), (220, 346)], accent, OUTLINE)
         _line(d, [(160, 20), (150, 340)], shade(cloth, 0.8), 3)
-        _ell(d, (140, 20, 190, 60), shade(cloth, 0.85), OUTLINE, 3)  # neck gap shadow
-        # rudraksha mala
-        for i in range(11):
-            t = i / 10
-            x = 100 + t * 120
-            y = 40 + 70 * (1 - (2 * t - 1) ** 2)
-            _ell(d, (x - 7, y - 7, x + 7, y + 7), (110, 60, 30, 255), OUTLINE, 2)
+        _line(d, [(190, 30), (180, 330)], shade(cloth, 0.85), 2)
     else:
-        _rrect(d, (118, 8, 202, 50), 22, shade(cloth, 0.8), OUTLINE, 3)  # collar
-        _line(d, [(160, 50), (160, h - 10)], shade(cloth, 0.8), 3)
+        # collar / neckline
+        _ell(d, (120, 0, 200, 50), shade(cloth, 0.85), OUTLINE, 2)
         if kind == "girl":
-            _rrect(d, (62, 230, 258, h - 4), 30, accent, OUTLINE, 3)  # dupatta band
+            # simple necklace
+            _ell(d, (140, 40, 180, 70), (250, 200, 80, 255), OUTLINE, 2)
+            _ell(d, (152, 52, 168, 68), (230, 60, 90, 255))
     return _fin(im, w, h)
 
 
-def arm_sprite(cloth, skin, length=170, thick=44, bare=False):
-    """Upper arm: pivot at the shoulder = top-centre of the sprite."""
-    w, h = thick + 20, length
+def legs_sprite(cloth, sitting=True, w=280, h=220):
     im = _canvas(w, h)
     d = ImageDraw.Draw(im)
-    _rrect(d, (10, 4, w - 10, h - 4), thick // 2, cloth if not bare else skin, OUTLINE, 3)
+    if sitting:
+        # seated pose – thighs + lower legs folded
+        _rrect(d, (20, 20, 130, 110), 30, cloth, OUTLINE, 3)
+        _rrect(d, (150, 20, 260, 110), 30, cloth, OUTLINE, 3)
+        _rrect(d, (30, 90, 120, 200), 24, cloth, OUTLINE, 3)
+        _rrect(d, (160, 90, 250, 200), 24, cloth, OUTLINE, 3)
+        # feet
+        _ell(d, (25, 175, 115, 215), (80, 50, 30, 255), OUTLINE, 2)
+        _ell(d, (165, 175, 255, 215), (80, 50, 30, 255), OUTLINE, 2)
+    else:
+        # standing – dhoti style
+        _poly(d, [(40, 10), (100, 10), (120, 200), (20, 200)], cloth, OUTLINE)
+        _poly(d, [(160, 10), (220, 10), (240, 200), (140, 200)], cloth, OUTLINE)
+        _ell(d, (30, 180, 110, 215), (80, 50, 30, 255), OUTLINE, 2)
+        _ell(d, (150, 180, 230, 215), (80, 50, 30, 255), OUTLINE, 2)
     return _fin(im, w, h)
 
 
-def forearm_sprite(skin, cloth, length=150, thick=38, hand="open"):
-    """Forearm + hand. Pivot at the elbow = top-centre. hand: open palm, point, fist, namaste."""
-    w, h = 110, length + 70
+def arm_sprite(cloth, skin, w=90, h=160):
     im = _canvas(w, h)
     d = ImageDraw.Draw(im)
-    cx = w / 2
-    _rrect(d, (cx - thick / 2, 2, cx + thick / 2, length + 8), thick // 2, cloth, OUTLINE, 3)
-    hy = length - 6
+    # upper arm
+    _rrect(d, (18, 10, 72, 140), 28, cloth, OUTLINE, 3)
+    return _fin(im, w, h)
+
+
+def forearm_sprite(skin, cloth, hand="open", w=120, h=130):
+    im = _canvas(w, h)
+    d = ImageDraw.Draw(im)
+    # forearm
+    _rrect(d, (35, 8, 85, 70), 22, cloth, OUTLINE, 3)
+    cx, hy = 60, 68
+
     if hand == "open":
-        _ell(d, (cx - 26, hy, cx + 26, hy + 58), skin, OUTLINE, 3)  # palm
-        for i, ox in enumerate((-24, -10, 4, 18)):  # fingers
-            _rrect(d, (cx + ox - 2, hy + 38, cx + ox + 11, hy + 70 - (i in (0, 3)) * 8), 6, skin, OUTLINE, 2)
-        _rrect(d, (cx - 38, hy + 10, cx - 20, hy + 40), 8, skin, OUTLINE, 2)  # thumb
+        # better palm + fingers
+        _ell(d, (cx - 28, hy, cx + 28, hy + 52), skin, OUTLINE, 3)
+        for i, ox in enumerate((-22, -8, 6, 20)):
+            length = 62 if i in (1, 2) else 54
+            _rrect(d, (cx + ox - 5, hy + 35, cx + ox + 10, hy + length), 7, skin, OUTLINE, 2)
+        # thumb
+        _rrect(d, (cx - 42, hy + 12, cx - 18, hy + 42), 9, skin, OUTLINE, 2)
     elif hand == "point":
-        _ell(d, (cx - 24, hy, cx + 24, hy + 48), skin, OUTLINE, 3)
-        _rrect(d, (cx - 7, hy + 30, cx + 7, hy + 70), 6, skin, OUTLINE, 2)  # index finger out
-        _rrect(d, (cx - 38, hy + 8, cx - 20, hy + 34), 8, skin, OUTLINE, 2)
+        _ell(d, (cx - 24, hy, cx + 24, hy + 46), skin, OUTLINE, 3)
+        _rrect(d, (cx - 8, hy + 30, cx + 8, hy + 78), 7, skin, OUTLINE, 2)  # index
+        for ox in (-20, 12, 24):
+            _rrect(d, (cx + ox - 5, hy + 32, cx + ox + 8, hy + 55), 6, skin, OUTLINE, 2)
+        _rrect(d, (cx - 40, hy + 14, cx - 18, hy + 40), 8, skin, OUTLINE, 2)
     elif hand == "fist":
-        _ell(d, (cx - 26, hy, cx + 26, hy + 50), skin, OUTLINE, 3)
-        for ox in (-16, -2, 12):
-            _line(d, [(cx + ox, hy + 22), (cx + ox, hy + 46)], OUTLINE, 2)
-    else:  # namaste / pen hand
-        _ell(d, (cx - 22, hy, cx + 22, hy + 54), skin, OUTLINE, 3)
-        _rrect(d, (cx - 5, hy + 20, cx + 5, hy + 80), 3, (40, 80, 160, 255), OUTLINE, 2)  # pen
-    return _fin(im, w, h)
-
-
-def legs_sprite(cloth, w=360, h=150, sitting=True):
-    if not sitting:
-        h = 230
-    im = _canvas(w, h)
-    d = ImageDraw.Draw(im)
-    if sitting:  # crossed legs on the mat
-        _rrect(d, (10, 40, w - 10, h - 6), 50, cloth, OUTLINE, 4)
-        _ell(d, (30, 90, 150, 146), cloth, OUTLINE, 3)
-        _ell(d, (210, 90, 330, 146), cloth, OUTLINE, 3)
-    else:  # standing: dhoti + feet
-        _poly(d, [(70, 0), (290, 0), (320, h - 40), (40, h - 40)], cloth, OUTLINE)
-        _line(d, [(180, 0), (180, h - 44)], shade(cloth, 0.82), 3)
-        _ell(d, (50, h - 52, 150, h - 8), (120, 80, 50, 255), OUTLINE, 3)
-        _ell(d, (210, h - 52, 310, h - 8), (120, 80, 50, 255), OUTLINE, 3)
+        _ell(d, (cx - 26, hy + 4, cx + 26, hy + 56), skin, OUTLINE, 3)
+        _rrect(d, (cx - 22, hy + 8, cx + 22, hy + 38), 10, shade(skin, 0.92), OUTLINE, 2)
+        _rrect(d, (cx - 38, hy + 18, cx - 16, hy + 42), 8, skin, OUTLINE, 2)
+    elif hand == "pen":
+        _ell(d, (cx - 22, hy, cx + 22, hy + 48), skin, OUTLINE, 3)
+        _rrect(d, (cx - 6, hy + 28, cx + 6, hy + 58), 5, skin, OUTLINE, 2)
+        # pen
+        _rrect(d, (cx + 4, hy + 20, cx + 12, hy + 78), 3, (40, 40, 50, 255), OUTLINE, 1)
+        _ell(d, (cx + 3, hy + 74, cx + 13, hy + 86), (180, 40, 40, 255))
     return _fin(im, w, h)
 
 
@@ -250,20 +286,25 @@ def build_all(out: Path = OUT) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for name, c in CAST.items():
         head_sprite(c["kind"], c["skin"], c["hair"], c["beard"]).save(out / f"{name}_head.png")
-        eyes_sprite(True, glasses=c["glasses"]).save(out / f"{name}_eyes_open.png")
+        # eyes with slight look variants (center is default)
+        eyes_sprite(True, glasses=c["glasses"], look_x=0).save(out / f"{name}_eyes_open.png")
         eyes_sprite(False, glasses=c["glasses"]).save(out / f"{name}_eyes_closed.png")
         eyes_sprite(True, brow_raise=10, glasses=c["glasses"]).save(out / f"{name}_eyes_wow.png")
-        for st in range(6):
+        # independent brows
+        brows_sprite(0).save(out / f"{name}_brows_neutral.png")
+        brows_sprite(8).save(out / f"{name}_brows_raised.png")
+        brows_sprite(-4).save(out / f"{name}_brows_furrow.png")
+        # expanded mouths
+        for st in range(8):
             mouth_sprite(st).save(out / f"{name}_mouth_{st}.png")
         torso_sprite(c["kind"], c["cloth"], c["accent"]).save(out / f"{name}_torso.png")
-        bare = c["kind"] == "vaid"
         arm_sprite(c["cloth"], c["skin"]).save(out / f"{name}_arm.png")
         for hand in ("open", "point", "fist", "pen"):
-            forearm_sprite(c["skin"], c["cloth"] if not bare else c["cloth"], hand=hand).save(out / f"{name}_fore_{hand}.png")
+            forearm_sprite(c["skin"], c["cloth"], hand=hand).save(out / f"{name}_fore_{hand}.png")
         legs_sprite(shade(c["cloth"], 0.9) if c["kind"] != "vaid" else (250, 248, 240, 255),
                     sitting=not c["standing"]).save(out / f"{name}_legs.png")
     notebook_sprite().save(out / "notebook.png")
-    print(f"Saved character sprites to {out}")
+    print(f"Saved premium character sprites to {out}")
 
 
 if __name__ == "__main__":
