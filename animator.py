@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
+from PIL import Image, ImageDraw, ImageFilter
 
 import visuals as V
 from characters import CAST
@@ -45,11 +45,11 @@ def lerp(a, b, t):
     return a + (b - a) * t
 
 
-
 # ---------------------------------------------------------------------------
 # Optional premium assets (props / effects / decor)
 # ---------------------------------------------------------------------------
 _prop_cache = {}
+
 
 def _prop(name: str, scale: float = 1.0) -> Image.Image | None:
     key = (name, scale)
@@ -70,11 +70,15 @@ def _prop(name: str, scale: float = 1.0) -> Image.Image | None:
     return im
 
 
-def _effect(name: str) -> Image.Image | None:
+def _effect(name: str, size: tuple[int, int] | None = None) -> Image.Image | None:
     path = EFFECTS_DIR / name
     if not path.exists():
         return None
-    return Image.open(path).convert("RGBA")
+    im = Image.open(path).convert("RGBA")
+    if size is not None and im.size != size:
+        im = im.resize(size, Image.Resampling.LANCZOS)
+    return im
+
 
 # ---------------------------------------------------------------------------
 # Rig
@@ -434,12 +438,14 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
     fps = FPS
     prev_act = 0.0
 
-    # pre-load effects for per-frame use
-    dust_frames = [e for e in (_effect(f"dust_motes_{i}.png") for i in (1, 2, 3)) if e is not None]
-    light_rays = _effect("light_rays.png")
+    # pre-load effects for per-frame use (normalized to frame size W x H)
+    dust_frames = [
+        e for e in (_effect(f"dust_motes_{i}.png", (W, H)) for i in (1, 2, 3)) if e is not None
+    ]
+    light_rays = _effect("light_rays.png", (W, H))
     card_glow_img = _effect("card_glow.png")
     sparkle_img = _effect("sparkle.png")
-    baked_vig = _effect("vignette.png")
+    baked_vig = _effect("vignette.png", (W, H))
 
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
@@ -463,7 +469,7 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
         frame = base.copy()
 
         # --- gentle camera (Ken Burns style)
-        # slow zoom 1.0 → 1.04 over the reel + tiny pan
+        # slow zoom 1.0 -> 1.04 over the reel + tiny pan
         progress = t / max(scene.duration, 0.01)
         zoom = 1.0 + 0.035 * ease_in_out_sine(progress)
         # extra push-in on hook and CTA
@@ -485,9 +491,6 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
         else:
             card_img = scene.cards.get(card_key) or scene.cards.get("intro")
         if card_img is not None:
-            # soft glow under active card
-            glow = card_img.copy()
-            glow = ImageEnhance.Brightness(glow).enhance(1.15)
             frame.paste(card_img, (BOARD_POS[0] + 20, BOARD_POS[1] + 20 + V.IMG_H + 10), card_img)
 
         # --- characters
@@ -572,7 +575,6 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
         if card_glow_img is not None and not in_cta:
             gx = BOARD_POS[0] + 10
             gy = BOARD_POS[1] + 20 + V.IMG_H
-            # glow is larger; center it roughly on the card
             frame.paste(card_glow_img, (gx - 20, gy - 15), card_glow_img)
         # occasional sparkles near board during hook
         if sparkle_img is not None and in_hook and (i % 7 == 0):
