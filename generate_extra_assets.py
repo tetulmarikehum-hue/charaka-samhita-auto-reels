@@ -466,8 +466,7 @@ def main():
     decor_corner_flourish().transpose(Image.FLIP_LEFT_RIGHT).save(DECOR / "corner_flourish_r.png")
 
     print("Generating backgrounds...")
-    bg_gurukul_warm().save(BG / "gurukul_warm.png")
-    bg_gurukul_evening().save(BG / "gurukul_evening.png")
+    # gurukul_warm / gurukul_evening now come from generate_more_assets.py (arched-hall versions)
     bg_simple_warm().save(BG / "simple_warm.png")
 
     print("Generating extra character expressions...")

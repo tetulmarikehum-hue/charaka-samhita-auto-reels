@@ -81,6 +81,71 @@ def _effect(name: str, size: tuple[int, int] | None = None) -> Image.Image | Non
 
 
 # ---------------------------------------------------------------------------
+# Daily look rotation: (background file, props, drifting effect). Free spots only:
+# left strip x<170, right strip below the board (x>860, y 1000-1500), top banner.
+# ---------------------------------------------------------------------------
+LOOKS = [
+    {   # 0 classic gurukul
+        "bg": "gurukul_warm.png", "effect": "",
+        "props": [("oil_lamp.png", (40, 780), 0.85), ("water_pot.png", (45, 1060), 0.6),
+                  ("book_stack.png", (30, 1170), 0.7), ("scroll.png", (920, 1020), 0.55),
+                  ("mortar_pestle.png", (890, 1150), 0.65), ("incense.png", (150, 900), 0.55),
+                  ("flower_garland.png", (440, 280), 0.9),
+                  ("corner_flourish.png", (8, 8), 1.0), ("corner_flourish_r.png", (W - 128, 8), 1.0),
+                  ("om_symbol.png", (W // 2 - 50, 70), 0.7), ("mandala_sm.png", (30, 400), 0.5)],
+    },
+    {   # 1 morning light, falling petals
+        "bg": "gurukul_morning.png", "effect": "petals_drift.png",
+        "props": [("marigold_string.png", (0, 0), 1.0), ("kalash.png", (30, 760), 0.9),
+                  ("lotus.png", (15, 980), 0.7), ("tulsi_pot.png", (30, 1090), 0.85),
+                  ("herb_jar.png", (920, 1000), 0.85), ("honey_pot.png", (930, 1130), 0.8),
+                  ("rangoli_sm.png", (10, 400), 0.7), ("om_symbol.png", (W // 2 - 50, 70), 0.7)],
+    },
+    {   # 2 garden courtyard, drifting leaves
+        "bg": "gurukul_garden.png", "effect": "leaves_drift.png",
+        "props": [("corner_vine.png", (0, 0), 1.0), ("corner_vine_r.png", (W - 150, 0), 1.0),
+                  ("neem_branch.png", (10, 760), 0.95), ("tulsi_pot.png", (40, 1090), 0.8),
+                  ("ginger_root.png", (900, 1010), 0.9), ("turmeric_roots.png", (880, 1110), 0.85)],
+    },
+    {   # 3 sunset, white jasmine petals
+        "bg": "gurukul_sunset.png", "effect": "petals_white_drift.png",
+        "props": [("hanging_bell.png", (60, 700), 0.9), ("incense.png", (150, 900), 0.55),
+                  ("diya_pair.png", (20, 1150), 0.85), ("palm_manuscript.png", (850, 1010), 0.75),
+                  ("brass_thali.png", (860, 1110), 0.8), ("paisley_border.png", (0, 12), 1.0),
+                  ("mandala_sm.png", (30, 400), 0.5)],
+    },
+    {   # 4 night with lamps, fireflies
+        "bg": "gurukul_night.png", "effect": "fireflies_drift.png",
+        "props": [("oil_lamp.png", (40, 780), 0.9), ("mala_beads.png", (60, 1000), 0.8),
+                  ("book_stack.png", (30, 1170), 0.7), ("oil_lamp.png", (930, 1000), 0.8),
+                  ("diya_pair.png", (880, 1150), 0.8), ("om_symbol.png", (W // 2 - 50, 70), 0.7)],
+    },
+    {   # 5 herb shop, sparkles
+        "bg": "herb_shop.png", "effect": "sparkle_drift.png",
+        "props": [("honey_pot.png", (30, 770), 0.8), ("herb_jar.png", (30, 1100), 0.9),
+                  ("ginger_root.png", (900, 1010), 0.85), ("turmeric_roots.png", (870, 1100), 0.85),
+                  ("mortar_pestle.png", (890, 1160), 0.65), ("lotus_divider.png", (330, 60), 0.9)],
+    },
+    {   # 6 temple hall, petals
+        "bg": "temple_hall.png", "effect": "petals_drift.png",
+        "props": [("marigold_string.png", (0, 0), 1.0), ("kalash.png", (30, 800), 0.9),
+                  ("mala_beads.png", (60, 1000), 0.8), ("diya_pair.png", (20, 1150), 0.85),
+                  ("hanging_bell.png", (940, 1000), 0.9), ("rangoli_sm.png", (880, 1120), 0.8)],
+    },
+]
+DRIFT_SPEED = {"petals_drift.png": 70, "petals_white_drift.png": 55, "leaves_drift.png": 50,
+               "fireflies_drift.png": -35, "sparkle_drift.png": -20}
+
+
+def look_for(variant: int) -> dict:
+    return LOOKS[variant % len(LOOKS)]
+
+
+def background_name_for(variant: int) -> str:
+    return look_for(variant)["bg"]
+
+
+# ---------------------------------------------------------------------------
 # Rig
 # ---------------------------------------------------------------------------
 def _load(name: str, s: float) -> Image.Image:
@@ -324,6 +389,7 @@ class Scene:
     cta_card: Image.Image
     cta_start: float = 1e9
     brand: str = "आयुर्वेद ऐप  |  द्रव्यगुण"
+    variant: int = 0  # picks the prop layout + drifting effect, so every day's reel looks different
 
 
 CAPTION_COLORS = {"vaid": (255, 255, 255, 255), "chhatra": (255, 224, 90, 255), "chhatri": (255, 160, 205, 255)}
@@ -406,19 +472,11 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
         if im is not None:
             base.paste(im, (int(xy[0]), int(xy[1])), im)
 
-    paste_prop("oil_lamp.png", (40, 780), 0.85)
-    paste_prop("book_stack.png", (30, 1180), 0.7)
-    paste_prop("scroll.png", (920, 1100), 0.55)
-    paste_prop("herb_bundle.png", (950, 780), 0.7)
-    paste_prop("mortar_pestle.png", (880, 1280), 0.65)
-    paste_prop("water_pot.png", (40, 1280), 0.6)
-    paste_prop("incense.png", (150, 900), 0.55)
-    paste_prop("flower_garland.png", (440, 280), 0.9)
-    paste_prop("corner_flourish.png", (8, 8), 1.0)
-    paste_prop("corner_flourish_r.png", (W - 128, 8), 1.0)
-    paste_prop("om_symbol.png", (W // 2 - 50, 70), 0.7)
-    paste_prop("mandala_sm.png", (30, 400), 0.5)
-    paste_prop("mandala_sm.png", (930, 400), 0.5)
+    look = look_for(scene.variant)
+    for name, xy, sc in look["props"]:
+        if name in DRIFT_SPEED:  # effects listed as props are drawn per frame, not pasted
+            continue
+        paste_prop(name, xy, sc)
 
     # board
     board = V.make_board_base()
@@ -446,6 +504,9 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
     card_glow_img = _effect("card_glow.png")
     sparkle_img = _effect("sparkle.png")
     baked_vig = _effect("vignette.png", (W, H))
+    drift_name = look["effect"]
+    drift_img = _effect(drift_name, (W, H)) if drift_name else None
+    drift_speed = DRIFT_SPEED.get(drift_name, 0)
 
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
@@ -571,6 +632,14 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
         if dust_frames:
             dust = dust_frames[i % len(dust_frames)]
             frame = Image.alpha_composite(frame, dust)
+        # drifting petals / leaves / fireflies (tileable layer scrolled with time)
+        if drift_img is not None:
+            off = int(t * drift_speed) % H
+            sway = int(14 * math.sin(t * 0.9))
+            layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            layer.paste(drift_img, (sway, off))
+            layer.paste(drift_img, (sway, off - H))
+            frame = Image.alpha_composite(frame, layer)
         # card soft glow behind active card area
         if card_glow_img is not None and not in_cta:
             gx = BOARD_POS[0] + 10
