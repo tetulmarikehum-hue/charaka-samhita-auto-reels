@@ -1,6 +1,16 @@
 {
-  "next_drug_index": 0,
+  "next_drug_index": 1,
   "next_vyadhi_index": 0,
-  "made": [],
-  "recent_hooks": []
+  "made": [
+    {
+      "type": "drug",
+      "index": 0,
+      "topic": "अगुरू",
+      "mode": "next",
+      "utc": "2026-12-09 13:00"
+    }
+  ],
+  "recent_hooks": [
+    "पानी में डूबा अगुरू ही उत्तम क्यों?"
+  ]
 }
