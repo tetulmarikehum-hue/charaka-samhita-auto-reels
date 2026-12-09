@@ -1,14 +1,14 @@
-name: Ayurveda Dravya Reels
+name: Ayurveda Dravya + Vyadhi Reels
 
 on:
   schedule:
-    # Roz 2 reel, 8 ghante ke antar par:
-    # 02:30 UTC = 08:00 AM IST aur 10:30 UTC = 04:00 PM IST
-    - cron: '30 2,10 * * *'
+    # Roz sirf 1 reel: 10:30 UTC = 04:00 PM IST.
+    # Type roz badalta hai: aaj dravya -> kal vyadhi -> parso dravya ...
+    - cron: '30 10 * * *'
   workflow_dispatch:
     inputs:
       custom_text:
-        description: 'Optional: dravya ka naam, /next, ya /script <hindi script> (Telegram se aata hai)'
+        description: 'Optional: dravya/vyadhi ka naam, /drug ..., /vyadhi ..., ya /next (Telegram se aata hai)'
         required: false
         default: ''
 
