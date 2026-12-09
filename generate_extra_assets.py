@@ -207,20 +207,25 @@ def effect_dust_motes(seed=0):
 
 
 def effect_light_rays():
-    w, h = 1080, 900
+    w, h = 1080, 1920
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     cx, cy = 200, -50
     for i in range(12):
         ang = -0.6 + i * 0.18
-        length = 900
+        length = 1600
         x2 = cx + length * math.sin(ang)
         y2 = cy + length * math.cos(ang)
         # draw thick translucent ray as polygon
         width = 40 + i * 3
         dx = width * math.cos(ang)
         dy = -width * math.sin(ang)
-        pts = [(cx - dx, cy - dy), (cx + dx, cy + dy), (x2 + dx * 0.3, y2 + dy * 0.3), (x2 - dx * 0.3, y2 - dy * 0.3)]
+        pts = [
+            (cx - dx, cy - dy),
+            (cx + dx, cy + dy),
+            (x2 + dx * 0.3, y2 + dy * 0.3),
+            (x2 - dx * 0.3, y2 - dy * 0.3),
+        ]
         d.polygon(pts, fill=(255, 200, 100, 12))
     return im.filter(ImageFilter.GaussianBlur(radius=15))
 
@@ -357,11 +362,6 @@ def bg_gurukul_warm():
     d.rectangle([0, 1550, w, h], fill=(70, 40, 22))
     for i in range(0, w, 80):
         d.line([(i, 1550), (i + 40, h)], fill=(60, 35, 18), width=2)
-    # window light
-    for i in range(8):
-        a = 18 - i
-        d.ellipse([-100 - i * 40, -200 - i * 20, 500 + i * 50, 700 + i * 30],
-                  outline=None, fill=(255, 180, 80, ))
     # soft overlay
     overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
