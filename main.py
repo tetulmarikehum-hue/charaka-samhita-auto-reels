@@ -190,7 +190,7 @@ def extract_json_block(text: str) -> dict:
 
 
 def call_gemini(prompt: str, system: str) -> dict:
-    models = [GEMINI_MODEL] + [m for m in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash") if m != GEMINI_MODEL]
+    models = [GEMINI_MODEL] + [m for m in ("gemini-2.5-flash", "gemini-2.5-flash-lite") if m != GEMINI_MODEL]
     last_exc = None
     for model_name in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
@@ -263,7 +263,7 @@ def normalize_for_tts(text: str) -> str:
     t = digits_to_hindi(text.replace("|", "।"))
     for src, dst in LATIN_TO_DEVANAGARI.items():
         t = re.sub(rf"\b{re.escape(src)}\b", dst, t, flags=re.IGNORECASE)
-    t = re.sub(r"[​‌‍]", "", t)
+    t = re.sub(r"[]", "", t)
     for ch in ("…", "...", "—", "–", ":", ";"):
         t = t.replace(ch, ", ")
     t = re.sub(r"[\"'“”‘’()\[\]{}*_#`~/\\<>@]", "", t)
@@ -542,7 +542,6 @@ def get_herb(idx: int, drug: dict) -> Image.Image:
     if path.exists() and _valid_image(path):
         return Image.open(path).convert("RGB")
     if not OFFLINE_DEMO:
-        parts = _join(drug.get("projyang", []))
         prompt = (f"Beautiful flat 2D vector illustration of the Ayurvedic medicinal plant {drug.get('botanical_name', '')} "
                   f"({lat}), showing its leaves, flowers and the useful part, on a warm cream parchment background, clean outlines, "
                   f"rich natural colours, the plant centered and small with wide empty margins around it, no text, no letters")
@@ -616,8 +615,7 @@ def speak_line(text: str, who: str, path: Path, rate_bump: int = 0) -> np.ndarra
 def build_audio(lines: list[dict], rate_bump: int = 0):
     """Speak every line, place them on a timeline, return (wav path, LineT list, duration, per-frame envelope)."""
     segs = [speak_line(l["text"], l["who"], WORK_DIR / f"line_{i}.mp3", rate_bump) for i, l in enumerate(lines)]
-    t = LEAD_IN
-    timeline, chunks, cursor = [], [], 0
+    timeline, chunks = [], []
     total = int(SR * LEAD_IN)
     chunks.append(np.zeros(total, dtype=np.float32))
     for i, (l, seg) in enumerate(zip(lines, segs)):
@@ -720,12 +718,10 @@ def decide_reel_type(history: dict) -> str:
     """Alternate: morning-ish run → drug, evening-ish → vyadhi.
     Also respects explicit CUSTOM_TEXT commands.
     """
-    # If user forced a type via env
     forced = os.getenv("REEL_TYPE", "").strip().lower()
     if forced in ("drug", "dravya", "vyadhi", "disease"):
         return "vyadhi" if forced in ("vyadhi", "disease") else "drug"
 
-    # Look at last made item
     made = history.get("made") or []
     if not made:
         return "drug"
@@ -742,7 +738,6 @@ def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
     t = (text or "").strip()
     low = t.lower()
 
-    # Explicit type prefixes
     if low.startswith("/vyadhi") or low.startswith("/disease") or low.startswith("/व्याधि"):
         q = t.split(maxsplit=1)[1] if " " in t else ""
         if not q or q.lower() in ("next", "/next"):
@@ -761,14 +756,12 @@ def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
         return "drug", "script", t[7:].strip()
 
     if low.startswith("/next") or not t:
-        # automatic alternation
         rtype = decide_reel_type(history)
         return rtype, "next", None
 
     if t.startswith("/"):
         return "drug", "invalid", t
 
-    # Try drug name first, then vyadhi
     idx = find_drug(drugs, t)
     if idx is not None:
         return "drug", "named", idx
@@ -789,7 +782,6 @@ def get_vyadhi_dialogue(v: dict, cards: dict, history: dict) -> dict:
     for attempt in range(1, 4):
         try:
             raw = call_llm(prompt + feedback, system=VY.VYADHI_SYSTEM)
-            # reuse clean_dialogue style validation lightly
             lines = raw.get("lines") or []
             if len(lines) < 4:
                 raise ValueError("too few lines")
@@ -803,7 +795,7 @@ def get_vyadhi_dialogue(v: dict, cards: dict, history: dict) -> dict:
         except ValueError as exc:
             print(f"Vyadhi draft {attempt} rejected: {exc}")
             feedback = f"\n\nPrevious answer rejected: {exc}. Fix and return full JSON."
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"Vyadhi draft {attempt} error: {exc}")
             time.sleep(2)
     if draft is None:
@@ -837,9 +829,6 @@ def main() -> None:
         )
         return
 
-    # ------------------------------------------------------------------
-    # Build content for the chosen type
-    # ------------------------------------------------------------------
     if mode == "script":
         dialogue = custom_script_dialogue(payload)
         title_hi, title_sub, title_family = "आयुर्वेद ज्ञान", "Ayurveda", ""
@@ -857,12 +846,12 @@ def main() -> None:
         title_hi = VY.spoken_vyadhi_name(v)
         title_sub = v.get("disease_name_english", "")
         title_family = ""
-        herb_idx = 9000 + (idx % 50)  # separate namespace so drug herb images are not mixed
+        herb_idx = 9000 + (idx % 50)
         topic_name = title_hi
         cta_text = CTA_TEXT_VYADHI
         topic_key = f"vyadhi_{idx}"
         print(f"Vyadhi [{idx}]: {v.get('disease_name_hindi')}")
-    else:  # drug
+    else:
         idx = int(history["next_drug_index"]) % len(drugs) if mode == "next" else int(payload)
         drug = drugs[idx]
         cards = build_cards(drug)
@@ -878,7 +867,6 @@ def main() -> None:
     for l in dialogue["lines"]:
         print(f"  {l['who']:8s} [{l.get('card') or '-':8s}] {l['text']}")
 
-    # CTA always appended by code
     lines = list(dialogue["lines"]) + [{"who": "vaid", "text": cta_text, "card": "cta"}]
     save_json(WORK_DIR / "script.json", {
         "type": reel_type if mode != "script" else "script",
@@ -907,7 +895,6 @@ def main() -> None:
     app_imgs = get_app_images()
     if reel_type == "vyadhi":
         cta_card = V.make_card("आयुर्वेद ऐप", ["और व्याधियाँ समझिए", "प्ले स्टोर से ऐप डाउनलोड करें"])
-        # For vyadhi we still show a board picture – use fallback herb art or a simple badge
         board_pic = get_herb(herb_idx, {"dravya_naam": title_hi, "botanical_name": title_sub})
     else:
         cta_card = V.make_card("आयुर्वेद ऐप", ["और भी द्रव्य सीखिए", "प्ले स्टोर से ऐप डाउनलोड करें"])
@@ -971,3 +958,5 @@ if __name__ == "__main__":
         except Exception:
             pass
         raise
+```[cite: 3]
+
