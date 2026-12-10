@@ -59,7 +59,7 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 CUSTOM_TEXT = os.getenv("CUSTOM_TEXT", "").strip()
 PLAY_STORE_URL = os.getenv("PLAY_STORE_URL", "https://play.google.com/store/apps/details?id=com.theayurveda.app")
-YOUTUBE_CHANNEL_URL = os.getenv("YOUTUBE_CHANNEL_URL", "").strip()
+YOUTUBE_CHANNEL_URL = (os.getenv("YOUTUBE_CHANNEL_URL", "").strip() or "https://youtube.com/@ayur07verse")
 VIDEO_MODE = os.getenv("VIDEO_MODE", "both").strip().lower()  # both | highlight | full
 
 # Edge TTS voices. Only two Hindi voices exist, so the boy student is the male voice with a higher pitch.
