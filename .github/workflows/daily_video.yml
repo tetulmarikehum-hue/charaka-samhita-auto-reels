@@ -52,6 +52,8 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CUSTOM_TEXT: ${{ inputs.custom_text }}
+          YOUTUBE_CHANNEL_URL: ${{ secrets.YOUTUBE_CHANNEL_URL }}
+          VIDEO_MODE: "both"
           GEMINI_MODEL: "gemini-2.5-flash"
           OPENROUTER_MODEL: "openrouter/free"
         run: python main.py
