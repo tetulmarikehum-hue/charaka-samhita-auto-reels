@@ -440,7 +440,7 @@ def make_warm_grade(w, h):
     return grade
 
 
-def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
+def render_video(scene: Scene, audio_path: Path, out_video: Path, crf: int = 20) -> float:
     n_frames = int(math.ceil(scene.duration * FPS))
     teacher = Rig("vaid", 0.82)
     students = {k: Rig(k, 0.55) for k in STUDENT_POS}
@@ -512,7 +512,7 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path) -> float:
         "ffmpeg", "-y", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
         "-i", str(audio_path),
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
         "-t", f"{scene.duration:.3f}", "-shortest", str(out_video),
     ]

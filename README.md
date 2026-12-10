@@ -4,8 +4,8 @@ Roz **sirf 1 reel**, **04:00 PM IST** par. Type roz badalta hai (alternate):
 
 | Din | Type | Source |
 |-----|------|--------|
-| Aaj | **Dravya** (herb/drug) | `drugs.json` (271 entries) |
-| Kal | **Vyadhi** (disease) | `vyadhis.json` (150 entries) |
+| Aaj | **Dravya** (herb/drug) | `drugs.json` (90 heavy-weight entries) |
+| Kal | **Vyadhi** (disease) | `vyadhis.json` (50 heavy-weight entries) |
 | Parso | Dravya ... | aur aise hi chalta rahega |
 
 Telegram se naam bhejkar banwayi gayi reel is alternate order ko disturb nahi karti.
@@ -58,3 +58,9 @@ python generate_extra_assets.py && python generate_more_assets.py
 - Assets: 8 backgrounds, 24 props, 12 decor pieces, 10 effects (all drawn by `generate_extra_assets.py` + `generate_more_assets.py`).
 - `history.json` tracks both `next_drug_index` and `next_vyadhi_index`.
 - Educational only – not medical advice.
+
+## Dual-Video Output (Highlight + Full Complete Info)
+- By default (`VIDEO_MODE=both`), every run produces and sends **two** videos to Telegram for the same topic:
+  1. **Highlight Reel** (`*_highlight.mp4`, ≤ 58s): crisp hooky reel pointing to the full video on YouTube & App.
+  2. **Full Main Video** (`*_full.mp4`, unlimited duration): complete, in-depth info covering all fields/cards, ending with a YouTube channel & App CTA.
+- Optional secret/env: `YOUTUBE_CHANNEL_URL` to include your channel link in Telegram captions.
