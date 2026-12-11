@@ -118,53 +118,61 @@ def spoken_vyadhi_name(v: dict) -> str:
 # ---------------------------------------------------------------------------
 
 VYADHI_SYSTEM = (
-    "You are a senior Ayurveda teacher who creates SHORT, highly engaging classroom reels in natural spoken Hindi. "
-    "Your speciality is the HOOK: the first student question must make any listener stop scrolling. "
-    "Use only the facts given. Never invent cure claims, percentages, or modern drug names. "
-    "Return ONLY valid JSON."
+    "You are an expert Ayurveda reel creator & senior Vaidya who writes VIRAL, fast-paced, scroll-stopping "
+    "45-second classroom dialogues in natural spoken Hindi. "
+    "Your superpower is creating CURIOSITY GAPS, MYTH-BUSTERS, and RELATABLE EVERYDAY WARNINGS in the very first 3 seconds. "
+    "Never sound like a dry textbook. Keep dialogues fast ping-pong between students and Vaidya. "
+    "Use only the facts given. Never invent cure claims, percentages, or modern drug names. Return ONLY valid JSON."
 )
 
 
 def build_vyadhi_prompt(v: dict, cards: dict, recent_hooks: list[str]) -> str:
     name = spoken_vyadhi_name(v)
     eng = v.get("disease_name_english", "")
+    nidan = v.get("nidan") or {}
+    pathya = v.get("pathya") or {}
+    apathya = v.get("apathya") or {}
     facts = {
         "name_hi": name,
         "name_en": eng,
-        "intro": (v.get("introduction") or "")[:280],
-        "samprapti": (v.get("samprapti") or "")[:200],
+        "intro": (v.get("introduction") or "")[:240],
+        "nidan_aahar": (nidan.get("aaharaj") or [])[:3],
+        "nidan_vihar": (nidan.get("viharaj") or [])[:3],
+        "samprapti": (v.get("samprapti") or "")[:180],
+        "types": [{"type": t.get("type"), "lakshan": str(t.get("lakshan", ""))[:90]} for t in (v.get("bheda_types") or [])[:3]],
+        "pathya": str(pathya.get("aahar") or "")[:100],
+        "apathya": str(apathya.get("aahar") or "")[:100],
         "cards": {k: {"title": t, "rows": rows} for k, (t, rows) in cards.items()},
-        "types": [{"type": t.get("type"), "lakshan": str(t.get("lakshan", ""))[:100]} for t in (v.get("bheda_types") or [])[:3]],
-        "modern": (v.get("latest_developments") or "")[:180],
     }
     avoid = "\n".join(f"- {h}" for h in recent_hooks[-6:]) or "- (none)"
 
     return f"""
-Create a 45-55 second classroom dialogue about the Ayurvedic disease below.
+Create a HIGH-ENERGY, VIRAL 40-50 second Highlight Reel dialogue about the Ayurvedic disease below.
+This is a TEASER / HIGHLIGHT reel to hook viewers so they watch the full video on YouTube & App!
 
-CRITICAL RULES FOR THE HOOK (first student line):
-- It must create INSTANT curiosity or recognition.
-- Good patterns: "Guru ji, meri ____ problem hai, kya yeh ____ ho sakta hai?", 
-  "Log kehte hain ____ sirf budhe logo ko hota hai, kya yeh galat hai?",
-  "Raat ko ____ badh jaata hai, Ayurveda me iska kya kaaran hai?"
-- NEVER start with "Aaj hum ____ padhenge" or textbook tone.
-- The hook must feel like a real worried / curious student.
+CRITICAL RULES FOR THE HOOK (Line 1 + Banner):
+- MUST stop scrolling in 2 seconds using a MYTH-BUSTER, EVERYDAY MISTAKE, or SHOCKING REALIZATION.
+- Great hook angles:
+  * Everyday food/habit trap: "गुरुजी, क्या रोज़ की यही एक गलती {name} को बुलावा देती है?"
+  * Myth-buster: "गुरुजी, लोग कहते हैं {name} बस उम्र के साथ होता है, क्या ये सच है?"
+  * Hidden danger: "गुरुजी, {name} के शुरुआती संकेत हम अक्सर अनदेखा क्यों कर देते हैं?"
+- NEVER start with "आइए आज पढ़ते हैं" or "लोगों में इसकी बात बहुत होती है".
+- hook_text banner MUST be <= 8 punchy Devanagari words!
 
-DIALOGUE STRUCTURE (6-9 short lines):
-1. chhatra or chhatri → powerful HOOK question (card: intro)
-2. vaid → one surprising / clarifying answer that rewards the hook (card: intro or nidan)
-3. vaid → main cause or samprapti in simple words (card: nidan)
-4. chhatri or chhatra → short reaction or follow-up ("Matlab agar main yeh karta/karti rahoon to?")
-5. vaid → 1-2 key symptoms or important type (card: lakshan)
-6. vaid → one practical pathya or simple awareness point (card: pathya or chikitsa)
-7. optional short student "Wah!" or "Yaad rakhna hai"
-8. vaid → memorable closing line (not a lecture)
+FAST PING-PONG STRUCTURE (7-8 short, snappy lines — NEVER let vaid speak >2 lines in a row!):
+1. chhatra -> Scroll-stopping HOOK question (card: intro)
+2. vaid -> Sharp 1-line twist / surprising truth that rewards the hook (card: intro or nidan)
+3. chhatri -> Quick shocked reaction/question: "अरे! तो असली कारण क्या है गुरुजी?" (card: nidan)
+4. vaid -> Most relatable everyday Nidan / Samprapti trigger (card: nidan)
+5. chhatra -> "और इसके मुख्य लक्षण या भेद क्या हैं?" (card: lakshan)
+6. vaid -> 1-2 unmistakable symptoms or key type (card: lakshan)
+7. vaid -> 1 golden Apathya warning or Pathya tip + cliffhanger ("बाकी पूरा चिकित्सा सूत्र अभी मुख्य वीडियो में!") (card: apathya or pathya)
 
-STYLE:
-- Pure spoken Hindi (Devanagari), short sentences, easy for TTS.
-- Energy and warmth. Students can be a little dramatic.
-- No cure promises, no "ilaj", no "100%", no modern drug names.
-- Max 18 words per line.
+STYLE & TTS RULES:
+- Pure spoken Hindi (Devanagari ONLY). No Roman letters, no digits, no emojis, no quotes.
+- Max 14 words per line! Short, punchy, energetic, dramatic student reactions.
+- Total dialogue: 65 to 95 words.
+- No cure promises ("इलाज", "100%", "गारंटी" forbidden).
 
 AVOID these recent hooks:
 {avoid}
@@ -174,8 +182,8 @@ FACTS (use only these):
 
 Return JSON exactly:
 {{
-  "hook_text": "the exact first student question (for the big banner)",
-  "telegram_caption": "1-2 line Hindi caption for Telegram, ending with app CTA hint",
+  "hook_text": "punchy 5-8 word banner in Devanagari",
+  "telegram_caption": "1-2 catchy Hindi lines for Telegram",
   "lines": [
     {{"who": "chhatra|chhatri|vaid", "text": "...", "card": "intro|nidan|lakshan|chikitsa|pathya|apathya|"}}
   ]
@@ -184,53 +192,67 @@ Return JSON exactly:
 
 
 def template_vyadhi_dialogue(v: dict, cards: dict) -> dict:
-    """Offline / fallback – still tries to be hooky."""
+    """Engaging, hooky offline/fallback script with fast ping-pong pacing."""
     name = spoken_vyadhi_name(v)
     lines = []
 
     def add(who, text, card=""):
-        lines.append({"who": who, "text": text, "card": card if card in cards else ""})
+        t = str(text or "")
+        t = re.sub(r"\([^)]*[A-Za-z][^)]*\)", "", t)
+        t = re.sub(r"[A-Za-z]+", "", t)
+        t = t.replace("इलाज", "चिकित्सा").replace("गारंटी", "लाभ")
+        t = re.sub(r"\s+", " ", t).strip(" ,।")
+        if len(t.split()) >= 2:
+            if t[-1] not in "।?!":
+                t += "।"
+            lines.append({"who": who, "text": t, "card": card if card in cards else ""})
 
-    # Strong template hooks by disease keyword
     low = name.lower()
     if any(k in low for k in ("श्वास", "कास", "हिक्का")):
-        add("chhatra", f"गुरुजी, रात को साँस फूलने लगती है, क्या यह {name} हो सकता है?", "intro")
+        hook_q = f"गुरुजी, क्या रात को साँस फूलना {name} का बड़ा संकेत है?"
+        banner = f"रात की ये परेशानी, कहीं {name} तो नहीं?"
     elif any(k in low for k in ("ज्वर", "बुखार")):
-        add("chhatri", f"गुरुजी, बार-बार बुखार आ रहा है, आयुर्वेद में {name} कब कहते हैं?", "intro")
-    elif any(k in low for k in ("वात", "गृध्रसी", "सन्धि", "पक्षाघात")):
-        add("chhatra", f"गुरुजी, जोड़ों में दर्द और जकड़न हो तो क्या {name} मानें?", "intro")
+        hook_q = f"गुरुजी, बार-बार बुखार आना किस दोष की गड़बड़ी है?"
+        banner = f"{name} का असली कारण जानिए!"
+    elif any(k in low for k in ("वात", "गृध्रसी", "सन्धि", "आमवात", "कम्प")):
+        hook_q = f"गुरुजी, क्या जोड़ों का दर्द सिर्फ़ बढ़ती उम्र से होता है?"
+        banner = f"{name} का सच चौंका देगा!"
     elif any(k in low for k in ("मधुमेह", "प्रमेह")):
-        add("chhatri", f"गुरुजी, प्यास बहुत लगती है और थकान रहती है, क्या {name} की शुरुआत हो सकती है?", "intro")
+        hook_q = f"गुरुजी, क्या {name} सिर्फ़ मीठा खाने से ही होता है?"
+        banner = f"{name} पर सबसे बड़ा भ्रम!"
     else:
-        add("chhatra", f"गुरुजी, लोगों में {name} की बात बहुत होती है, असल में यह होता क्या है?", "intro")
+        hook_q = f"गुरुजी, क्या हमारी रोज़ की गलतियाँ {name} को बढ़ाती हैं?"
+        banner = f"{name} की असली वजह जानिए!"
 
-    intro = (v.get("introduction") or "")[:120]
-    if intro:
-        add("vaid", f"बहुत सही सवाल! सुनो, {intro}।", "intro")
-    else:
-        add("vaid", f"शाबाश! आज {name} को सरल भाषा में समझते हैं।", "intro")
+    add("chhatra", hook_q, "intro")
+    add("vaid", f"बिलकुल सही सवाल! {name} को हल्के में लेना बड़ी भूल होती है।", "intro")
 
     nidan = v.get("nidan") or {}
     causes = (nidan.get("aaharaj") or nidan.get("viharaj") or [])[:2]
     if causes:
-        add("vaid", f"मुख्य कारण हैं, {_join(causes)}।", "nidan")
+        add("chhatri", "अरे! तो इसके पीछे असली कारण क्या हैं गुरुजी?", "nidan")
+        add("vaid", f"इसके मुख्य कारण हैं, {_join(causes)}।", "nidan")
 
     types = v.get("bheda_types") or []
     if types:
         t0 = types[0]
-        add("vaid", f"एक महत्वपूर्ण भेद है {t0.get('type', '')}, जिसमें {str(t0.get('lakshan', ''))[:70]}।", "lakshan")
+        add("chhatra", "और इसे शुरुआती लक्षणों से कैसे पहचानें?", "lakshan")
+        lak = str(t0.get("lakshan", ""))[:70]
+        add("vaid", f"{t0.get('type', '')} में {lak} जैसे लक्षण दिखते हैं।", "lakshan")
 
+    apathya = v.get("apathya") or {}
     pathya = v.get("pathya") or {}
-    if pathya.get("aahar"):
-        add("chhatri", "तो गुरुजी, रोज़मर्रा में क्या ध्यान रखें?")
-        add("vaid", f"पथ्य याद रखो, {str(pathya['aahar'])[:90]}।", "pathya")
+    if apathya.get("aahar"):
+        add("vaid", f"ध्यान रहे, {str(apathya['aahar'])[:75]} से तुरंत बचें!", "apathya")
+    elif pathya.get("aahar"):
+        add("vaid", f"पथ्य याद रखें, {str(pathya['aahar'])[:75]} लाभकारी है।", "pathya")
 
-    add("vaid", f"{name} को समय पर पहचानना और पथ्य अपनाना, यही सबसे बड़ी कुंजी है।", "pathya")
+    add("vaid", f"इसकी पूरी चिकित्सा और सभी भेद अगले पूरे वीडियो में समझें।", "chikitsa")
 
     return {
         "lines": lines,
-        "hook_text": lines[0]["text"],
-        "telegram_caption": f"आज की व्याधि: {name}। लक्षण, कारण और पथ्य – आयुर्वेद ऐप में और जानें।",
+        "hook_text": banner,
+        "telegram_caption": f"🔥 {name} — इसके असली कारण, लक्षण और बड़ा सावधानी नियम जानिए!",
     }
 
 

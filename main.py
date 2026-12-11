@@ -1076,10 +1076,10 @@ def _render_variant(
         "hook_text": dialogue["hook_text"],
     })
 
-    wav_path, timeline, duration, env = build_audio(lines)
+    wav_path, timeline, duration, env = build_audio(lines, rate_bump=6 if is_highlight else 0)
     if is_highlight and duration > MAX_REEL_SECONDS:
         print(f"Highlight is {duration:.1f}s, speaking a bit faster...")
-        wav_path, timeline, duration, env = build_audio(lines, rate_bump=12)
+        wav_path, timeline, duration, env = build_audio(lines, rate_bump=14)
     print(f"Voice timeline ready ({kind}): {duration:.1f}s")
 
     line_objs = [
