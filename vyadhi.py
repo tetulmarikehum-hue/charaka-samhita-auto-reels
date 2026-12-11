@@ -164,7 +164,7 @@ FAST PING-PONG STRUCTURE (7-8 short, snappy lines — NEVER let vaid speak >2 li
 2. vaid -> Sharp 1-line twist / surprising truth that rewards the hook (card: intro or nidan)
 3. chhatri -> Quick shocked reaction/question: "अरे! तो असली कारण क्या है गुरुजी?" (card: nidan)
 4. vaid -> Most relatable everyday Nidan / Samprapti trigger (card: nidan)
-5. chhatra -> "और इसके मुख्य लक्षण या भेद क्या हैं?" (card: lakshan)
+5. chhatra2 (the second boy student in green) -> "और इसके मुख्य लक्षण या भेद क्या हैं?" (card: lakshan)
 6. vaid -> 1-2 unmistakable symptoms or key type (card: lakshan)
 7. vaid -> 1 golden Apathya warning or Pathya tip + cliffhanger ("बाकी पूरा चिकित्सा सूत्र अभी मुख्य वीडियो में!") (card: apathya or pathya)
 
@@ -185,7 +185,7 @@ Return JSON exactly:
   "hook_text": "punchy 5-8 word banner in Devanagari",
   "telegram_caption": "1-2 catchy Hindi lines for Telegram",
   "lines": [
-    {{"who": "chhatra|chhatri|vaid", "text": "...", "card": "intro|nidan|lakshan|chikitsa|pathya|apathya|"}}
+    {{"who": "chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "intro|nidan|lakshan|chikitsa|pathya|apathya|"}}
   ]
 }}
 """.strip()
@@ -236,7 +236,7 @@ def template_vyadhi_dialogue(v: dict, cards: dict) -> dict:
     types = v.get("bheda_types") or []
     if types:
         t0 = types[0]
-        add("chhatra", "और इसे शुरुआती लक्षणों से कैसे पहचानें?", "lakshan")
+        add("chhatra2", "और इसे शुरुआती लक्षणों से कैसे पहचानें?", "lakshan")
         lak = str(t0.get("lakshan", ""))[:70]
         add("vaid", f"{t0.get('type', '')} में {lak} जैसे लक्षण दिखते हैं।", "lakshan")
 
@@ -435,7 +435,7 @@ Cover in clear sequence:
 STYLE & TTS RULES:
 - Pure spoken Hindi in Devanagari ONLY. No Roman/English letters, no digits (write numbers in Hindi words), no emojis, no brackets, no quotes.
 - Every sentence MUST be <= 18 words so TTS sounds crisp and natural.
-- Keep students active with short curious questions or reactions ("गुरुजी, इसके मुख्य भेद कौन-कौन से हैं?", "तो चिकित्सा में कौन-सी औषधियाँ श्रेष्ठ हैं?").
+- Keep all 3 students (chhatra, chhatra2, chhatri) active with short curious questions or reactions ("गुरुजी, इसके मुख्य भेद कौन-कौन से हैं?", "तो चिकित्सा में कौन-सी औषधियाँ श्रेष्ठ हैं?").
 - No cure promises or guarantees ("इलाज", "100%", "गारंटी" forbidden; say "ग्रंथों में बताया गया है" or "चिकित्सा सूत्र में वर्णित है").
 - Use ONLY the available card keys: {card_keys}
 
@@ -450,7 +450,7 @@ Return strictly valid JSON:
   "hook_text": "punchy hook question in Devanagari (max 10 words)",
   "telegram_caption": "2-line Hindi summary of this complete video",
   "lines": [
-    {{"who": "chhatra|chhatri|vaid", "text": "...", "card": "<card_key>"}}
+    {{"who": "chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "<card_key>"}}
   ]
 }}
 """.strip()
@@ -502,7 +502,7 @@ def template_vyadhi_full_dialogue(v: dict, cards: dict) -> dict:
 
     types = v.get("bheda_types") or []
     if types:
-        add("chhatra", "गुरुजी, इसके प्रमुख भेद और लक्षण क्या हैं?", "lakshan")
+        add("chhatra2", "गुरुजी, इसके प्रमुख भेद और लक्षण क्या हैं?", "lakshan")
         for idx, t in enumerate(types):
             part = (idx // 2) + 1
             ckey = "lakshan" if part == 1 else f"lakshan_{part}"
@@ -534,7 +534,7 @@ def template_vyadhi_full_dialogue(v: dict, cards: dict) -> dict:
 
     pathya = v.get("pathya") or {}
     if pathya.get("aahar") or pathya.get("vihar"):
-        add("chhatra", "रोगी के लिए पथ्य और अपथ्य क्या रखना चाहिए?", "pathya")
+        add("chhatra2", "रोगी के लिए पथ्य और अपथ्य क्या रखना चाहिए?", "pathya")
         if pathya.get("aahar"):
             add("vaid", f"पथ्य आहार में {str(pathya['aahar'])[:120]}।", "pathya")
         if pathya.get("vihar"):

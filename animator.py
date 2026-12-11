@@ -392,7 +392,7 @@ class Scene:
     variant: int = 0  # picks the prop layout + drifting effect, so every day's reel looks different
 
 
-CAPTION_COLORS = {"vaid": (255, 255, 255, 255), "chhatra": (255, 224, 90, 255), "chhatri": (255, 160, 205, 255)}
+CAPTION_COLORS = {"vaid": (255, 255, 255, 255), "chhatra": (255, 224, 90, 255), "chhatri": (255, 160, 205, 255), "chhatra2": (160, 240, 175, 255)}
 BOARD_POS = (490, 340)
 TEACHER_POS = (250, 985)
 STUDENT_POS = {"chhatra": (190, 1650), "chhatri": (540, 1650), "chhatra2": (890, 1650)}
@@ -558,14 +558,14 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path, crf: int = 20)
         board_active = (who == "vaid" and not in_cta) or in_cta
         tp = teacher_pose(t, who == "vaid", a, e, board_active and who == "vaid", prev_act)
         prev_act = a if who == "vaid" else prev_act * 0.92
-        tp["mouth"] = mouth_state(e) if who == "vaid" else (5 if who in ("chhatra", "chhatri") else 0)
+        tp["mouth"] = mouth_state(e) if who == "vaid" else (5 if who in ("chhatra", "chhatri", "chhatra2") else 0)
         tp["eyes"] = "closed" if blink(t, 0.0) else "open"
         teacher.draw(frame, TEACHER_POS[0], TEACHER_POS[1], tp)
 
         for name, rig in students.items():
             speaking = who == name
             state = "listen"
-            if name == "chhatra2":
+            if name == "chhatra2" and not speaking:
                 state = "write"
             if name == "chhatra" and (speaking or t < hook_line.end + 0.1):
                 state = "raise" if t < hook_line.end + 0.1 else "talk"
@@ -574,7 +574,7 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path, crf: int = 20)
             if name == "chhatra" and speaking:
                 state = "raise" if ln is hook_line else "talk"
             if in_cta:
-                state = "cheer" if name != "chhatra2" else "write"
+                state = "cheer"
             if name == "chhatri" and who == "vaid" and ln and ln.card == "panchak":
                 state = "write"
             sp = student_pose(name, t, speaking, a, e, state)
@@ -582,7 +582,7 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path, crf: int = 20)
                 sp["mouth"] = mouth_state(e)
                 sp["eyes"] = "open"
             else:
-                reaction = who == "chhatri" and name != "chhatri"
+                reaction = who in ("chhatri", "chhatra2") and name != who
                 wow = (ln is not None and ln is scene.lines[1] and (t - ln.start) < 0.9 and name != "chhatra")
                 sp["mouth"] = 4 if wow else (5 if (reaction or in_cta) else 0)
                 sp["eyes"] = "wow" if wow else ("closed" if blink(t, (sum(map(ord, name)) % 5) * 0.6) else "open")

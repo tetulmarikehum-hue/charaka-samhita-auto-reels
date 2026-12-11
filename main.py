@@ -25,6 +25,7 @@ import requests
 from PIL import Image
 
 import animator
+import audiomix
 import visuals as V
 from characters import build_all as build_characters
 
@@ -66,6 +67,7 @@ VIDEO_MODE = os.getenv("VIDEO_MODE", "both").strip().lower()  # both | highlight
 VOICES = {
     "vaid": (os.getenv("TTS_VOICE_VAID", "hi-IN-MadhurNeural"), os.getenv("TTS_RATE_VAID", "-3%"), "-2Hz"),
     "chhatra": (os.getenv("TTS_VOICE_CHHATRA", "hi-IN-MadhurNeural"), "+8%", "+32Hz"),
+    "chhatra2": (os.getenv("TTS_VOICE_CHHATRA2", "hi-IN-MadhurNeural"), "+5%", "+18Hz"),
     "chhatri": (os.getenv("TTS_VOICE_CHHATRI", "hi-IN-SwaraNeural"), "+6%", "+0Hz"),
 }
 SR = 24000
@@ -294,7 +296,7 @@ def validate_line(text: str, check_claims: bool = True) -> None:
         raise ValueError(f"contains cure/guarantee wording {hits}. Say 'ग्रंथों में बताया गया है' instead")
 
 
-ALLOWED_WHO = {"vaid", "chhatra", "chhatri"}
+ALLOWED_WHO = {"vaid", "chhatra", "chhatra2", "chhatri"}
 
 
 def clean_dialogue(data: dict, cards: dict) -> dict:
@@ -305,7 +307,7 @@ def clean_dialogue(data: dict, cards: dict) -> dict:
     for i, ln in enumerate(lines):
         who = str(ln.get("who", "")).strip().lower()
         if who not in ALLOWED_WHO:
-            raise ValueError(f"line {i + 1}: 'who' must be one of vaid, chhatra, chhatri")
+            raise ValueError(f"line {i + 1}: 'who' must be one of vaid, chhatra, chhatra2, chhatri")
         text = normalize_for_tts(str(ln.get("text", "")))
         if len(text.split()) < 2:
             raise ValueError(f"line {i + 1} is empty")
@@ -335,7 +337,7 @@ Spoken name of the drug in Devanagari: {spoken_name(drug)}
 Cards available on the classroom board (use these keys in "card"): {", ".join(cards.keys())}
 
 Task: write a short classroom scene for a vertical reel. A vaid (teacher) teaches students. Speakers:
-  "chhatra" = a curious boy student, "chhatri" = a girl student, "vaid" = the teacher.
+  "chhatra" = first curious boy student, "chhatra2" = second boy student (green shirt), "chhatri" = girl student, "vaid" = the teacher.
 The viewers are Ayurveda students and learners. The reel must make them WANT to listen to the end.
 
 STRUCTURE (7 to 9 lines, 65 to 90 words in total):
@@ -346,7 +348,7 @@ STRUCTURE (7 to 9 lines, 65 to 90 words in total):
 3. vaid: ras, guna, virya, vipak (card "panchak"). 4. vaid: karma (card "karma").
 5. chhatri: a 3 to 7 word excited reaction. 6. vaid: one or two textbook uses (card "prayog" or "yog").
 7. vaid: a catchy one-line memory trick so students remember the drug. (Do NOT mention any app. That line is added later.)
-Optionally add one more chhatra or chhatri question in the middle to keep it lively.
+Include chhatra2 (second boy student) for a quick follow-up question or reaction in the middle so all 3 students participate.
 
 LANGUAGE RULES (read aloud by a Hindi voice):
 - Pure spoken Hindi in Devanagari only. No Roman letters, no digits, no emojis, no quotes, no brackets.
@@ -393,6 +395,7 @@ def template_dialogue(drug: dict, cards: dict) -> dict:
     if pk:
         add("vaid", "इसका रस पंचक है, " + ", ".join(pk) + "।", "panchak")
     if drug.get("karma"):
+        add("chhatra2", "गुरुजी, इसके मुख्य कर्म क्या बताए गए हैं?", "karma")
         add("vaid", "इसके कर्म हैं, " + _join(drug["karma"][:3]) + "।", "karma")
     add("chhatri", "वाह गुरुजी, कितना रोचक है!")
     for p in (drug.get("aamik_prayog") or [])[:2]:
@@ -524,7 +527,7 @@ def clean_full_dialogue(data: dict, cards: dict) -> dict:
     for i, ln in enumerate(lines):
         who = str(ln.get("who", "")).strip().lower()
         if who not in ALLOWED_WHO:
-            raise ValueError(f"line {i + 1}: 'who' must be one of vaid, chhatra, chhatri")
+            raise ValueError(f"line {i + 1}: 'who' must be one of vaid, chhatra, chhatra2, chhatri")
         text = _clean_sentence_length(normalize_for_tts(str(ln.get("text", ""))), max_words=18)
         if len(text.split()) < 2:
             continue
@@ -552,14 +555,14 @@ Spoken name of the drug in Devanagari: {spoken_name(drug)}
 Available board card keys (use these in "card"): {card_keys}
 
 Task: write a COMPLETE, IN-DEPTH classroom teaching session (no time limit — 14 to 26 lines) covering EVERY SINGLE fact in the drug data above.
-Speakers: "chhatra" (curious boy), "chhatri" (curious girl), "vaid" (senior teacher).
+Speakers: "chhatra" (boy 1), "chhatra2" (boy 2, green shirt), "chhatri" (girl), "vaid" (senior teacher).
 
 STRUCTURE:
 1. chhatra: engaging hook question about this drug (card: intro).
 2. vaid: Hindi name, all key synonyms (पर्याय) and useful part (प्रयोज्यांग) (card: intro).
 3. vaid: identification (पहचान) if present in data (card: pehchan).
 4. vaid: complete Ras Panchak — रस, गुण, वीर्य, विपाक (card: panchak).
-5. chhatri/chhatra: curious question about its Karma (actions), followed by vaid explaining ALL Karma items clearly (cards: karma / karma_2).
+5. chhatra2: curious question about its Karma (actions), followed by vaid explaining ALL Karma items clearly (cards: karma / karma_2).
 6. chhatra/chhatri: question about clinical uses (आमयिक प्रयोग), followed by vaid explaining ALL Aamik Prayog items (cards: prayog / prayog_2).
 7. vaid: ALL Visesh Yog (विशेष योग) formulations in the data (cards: yog / yog_2).
 8. vaid: catchy memory trick / recap at the end. (Do NOT mention YouTube or app — that CTA is added automatically at the end.)
@@ -617,7 +620,7 @@ def template_full_dialogue(drug: dict, cards: dict) -> dict:
 
     karma = [str(k) for k in (drug.get("karma") or []) if str(k).strip()]
     if karma:
-        add("chhatra", "और इसके मुख्य कर्म क्या बताए गए हैं?", "karma")
+        add("chhatra2", "और इसके मुख्य कर्म क्या बताए गए हैं?", "karma")
         for i in range(0, len(karma), 4):
             ckey = "karma" if i == 0 else f"karma_{(i // 4) + 1}"
             add("vaid", "इसके प्रमुख कर्म हैं, " + _join(karma[i: i + 4]) + "।", ckey)
@@ -631,7 +634,7 @@ def template_full_dialogue(drug: dict, cards: dict) -> dict:
 
     yogs = [str(y) for y in (drug.get("visesh_yog") or drug.get("vis_yog") or []) if str(y).strip()]
     if yogs:
-        add("chhatra", "गुरुजी, इसके प्रमुख विशेष योग भी बताइए।", "yog")
+        add("chhatra2", "गुरुजी, इसके प्रमुख विशेष योग भी बताइए।", "yog")
         for i in range(0, len(yogs), 4):
             ckey = "yog" if i == 0 else f"yog_{(i // 4) + 1}"
             add("vaid", "इसके प्रमुख विशेष योग हैं, " + _join(yogs[i: i + 4]) + "।", ckey)
@@ -795,7 +798,7 @@ def fake_speech(text: str, who: str) -> np.ndarray:
     dur_s = 0.17
     out = []
     rnd = np.random.default_rng(len(text))
-    base = {"vaid": 140, "chhatra": 210, "chhatri": 250}[who]
+    base = {"vaid": 140, "chhatra": 210, "chhatra2": 185, "chhatri": 250}[who]
     for _ in range(n_syll):
         t = np.arange(int(SR * dur_s)) / SR
         env = np.sin(np.pi * t / dur_s) ** 2 * rnd.uniform(0.35, 0.9)
@@ -841,12 +844,6 @@ def build_audio(lines: list[dict], rate_bump: int = 0):
     audio = np.concatenate(chunks)
     peak = float(np.abs(audio).max()) or 1.0
     audio = audio / peak * 0.92
-    wav_path = WORK_DIR / "voice.wav"
-    with wave.open(str(wav_path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes((audio * 32767).astype(np.int16).tobytes())
     duration = len(audio) / SR
     # per-frame loudness for the mouth. Normalised to the loud syllables of the whole reel.
     win = SR // animator.FPS
@@ -856,7 +853,32 @@ def build_audio(lines: list[dict], rate_bump: int = 0):
     ref = float(np.percentile(speech, 90)) if len(speech) else 1.0
     env = np.clip(rms / max(ref, 1e-4), 0, 1)
     env = np.convolve(env, np.array([0.25, 0.5, 0.25]), mode="same")
-    return wav_path, timeline, duration, env
+    return audio, timeline, duration, env
+
+
+def write_wav(path: Path, audio: np.ndarray) -> None:
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+
+
+def sfx_plan(timeline):
+    ev = [(0.05, "whoosh", 0.45), (0.35, "ding", 0.4)]
+    last_card = None
+    for i, (l, start, _end) in enumerate(timeline):
+        c = l.get("card") or ""
+        if i == len(timeline) - 1:
+            ev.append((start - 0.1, "chime", 0.5))
+        elif c and c != last_card and i > 0:
+            ev.append((start - 0.05, "swipe", 0.35))
+            ev.append((start + 0.25, "pop", 0.25))
+        if c:
+            last_card = c
+        if l["who"] in ("chhatri", "chhatra2") and i > 0:
+            ev.append((start + 0.02, "sparkle", 0.25))
+    return ev
 
 
 FUNCTION_WORDS = {"में", "को", "से", "के", "की", "का", "ने", "पर", "है", "हैं", "हो", "भी", "ही", "तो", "या"}
@@ -1076,11 +1098,18 @@ def _render_variant(
         "hook_text": dialogue["hook_text"],
     })
 
-    wav_path, timeline, duration, env = build_audio(lines, rate_bump=6 if is_highlight else 0)
+    audio, timeline, duration, env = build_audio(lines, rate_bump=6 if is_highlight else 0)
     if is_highlight and duration > MAX_REEL_SECONDS:
         print(f"Highlight is {duration:.1f}s, speaking a bit faster...")
-        wav_path, timeline, duration, env = build_audio(lines, rate_bump=14)
-    print(f"Voice timeline ready ({kind}): {duration:.1f}s")
+        audio, timeline, duration, env = build_audio(lines, rate_bump=14)
+    bgm_name = audiomix.pick_bgm("yog" if reel_type == "drug" else "gyan", seed=variant)
+    mixed = audiomix.mix_reel(
+        audio, SR, bgm=bgm_name, sfx_events=sfx_plan(timeline),
+        speech_env=env, env_fps=animator.FPS, seed=variant,
+    )
+    wav_path = WORK_DIR / f"voice_{kind}.wav"
+    write_wav(wav_path, mixed)
+    print(f"Audio ready ({kind}, bgm={bgm_name}): {duration:.1f}s")
 
     line_objs = [
         animator.LineT(
