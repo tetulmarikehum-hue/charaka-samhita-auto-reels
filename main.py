@@ -808,6 +808,22 @@ def fake_speech(text: str, who: str) -> np.ndarray:
     return np.concatenate(out).astype(np.float32)
 
 
+def _gtts_fallback(text: str, who: str, path: Path, rate_val: int) -> np.ndarray:
+    from gtts import gTTS
+    raw_mp3 = path.with_suffix(".gtts.mp3")
+    gTTS(text=text, lang="hi").save(str(raw_mp3))
+    # Subtle per-speaker pitch & tempo shift via ffmpeg so characters remain distinct
+    pitch_mul = {"vaid": 0.94, "chhatra": 1.12, "chhatra2": 1.05, "chhatri": 1.18}.get(who, 1.0)
+    tempo = max(0.8, min(1.5, (1.0 + rate_val / 100.0) / pitch_mul))
+    af = f"asetrate={SR}*{pitch_mul:.3f},aresample={SR},atempo={tempo:.3f}"
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp3), "-af", af, str(path)],
+        check=True,
+    )
+    raw_mp3.unlink(missing_ok=True)
+    return decode_pcm(path)
+
+
 def speak_line(text: str, who: str, path: Path, rate_bump: int = 0) -> np.ndarray:
     if OFFLINE_DEMO:
         return fake_speech(text, who)
@@ -815,15 +831,20 @@ def speak_line(text: str, who: str, path: Path, rate_bump: int = 0) -> np.ndarra
     voice, rate, pitch = VOICES[who]
     m = re.match(r"^([+-]?\d+)%$", rate)
     rate_val = (int(m.group(1)) if m else 0) + rate_bump
-    for retry in range(4):
+    attempts = [(voice, f"{rate_val:+d}%", pitch), (voice, f"{rate_val:+d}%", pitch), (voice, "+0%", "+0Hz")]
+    for retry, (v, r, p) in enumerate(attempts, 1):
         try:
-            asyncio.run(_speak(text, path, voice, f"{rate_val:+d}%", pitch))
+            asyncio.run(_speak(text, path, v, r, p))
             if path.exists() and path.stat().st_size > 1000:
                 return decode_pcm(path)
         except Exception as exc:  # noqa: BLE001
-            print(f"edge-tts error (try {retry + 1}): {exc}")
-            time.sleep(3)
-    raise RuntimeError("edge-tts could not produce audio")
+            print(f"edge-tts error (try {retry}): {exc}")
+            time.sleep(2 * retry)
+    print(f"edge-tts unavailable for '{who}', falling back to gTTS...")
+    try:
+        return _gtts_fallback(text, who, path, rate_val)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"Both edge-tts and gTTS failed: {exc}") from exc
 
 
 def build_audio(lines: list[dict], rate_bump: int = 0):
