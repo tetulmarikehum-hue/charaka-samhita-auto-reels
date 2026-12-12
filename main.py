@@ -237,12 +237,12 @@ def call_openrouter(prompt: str, system: str) -> dict:
 
 def call_llm(prompt: str, system: str = SYSTEM_PROMPT) -> dict:
     providers = []
-    if OPENROUTER_API_KEY:
-        providers.append(("OpenRouter", call_openrouter))
     if GEMINI_API_KEY:
         providers.append(("Gemini", call_gemini))
+    if OPENROUTER_API_KEY:
+        providers.append(("OpenRouter", call_openrouter))
     if not providers:
-        raise RuntimeError("Set OPENROUTER_API_KEY (primary) or GEMINI_API_KEY.")
+        raise RuntimeError("Set GEMINI_API_KEY (primary) or OPENROUTER_API_KEY.")
     last = None
     for name, fn in providers:
         try:
@@ -425,10 +425,14 @@ STRUCTURE (7 to 9 lines, 65 to 90 words in total):
 7. vaid: a catchy one-line memory trick so students remember the drug. (Do NOT mention any app. That line is added later.)
 Include chhatra2 (second boy student) for a quick follow-up question or reaction in the middle so all 3 students participate.
 
-LANGUAGE RULES (read aloud by a Hindi voice):
+LANGUAGE & SPOKEN FLOW RULES (read aloud by a Hindi voice):
 - Pure spoken Hindi in Devanagari only. No Roman letters, no digits, no emojis, no quotes, no brackets.
-- Short sentences of 4 to 10 words ending with । or ?. Warm, energetic and friendly, like a good teacher. Use "गुरुजी" for the vaid.
-- Sanskrit terms in Devanagari (रस, गुण, वीर्य, विपाक, कफ, वात, पित्त). Use common words, avoid long compounds.
+- Sound like a charismatic, natural Hindi teacher — NEVER like a choppy textbook list!
+- BAD (choppy): "रस तिक्त है। गुण लघु है। वीर्य उष्ण है।"
+- GOOD (flowing): "इसका रस पंचक है, तिक्त मधुर कटु रस, लघु स्निग्ध गुण, उष्ण वीर्य, और मधुर विपाक।"
+- NEVER repeat "है।" or "माना गया है" back-to-back. Use natural connectors ("और", "तो", "साथ ही") and commas for smooth rhythm.
+- Student lines must feel genuinely curious/excited (e.g., "वाह गुरुजी! तो इसका आमयिक प्रयोग किसमें होता है?"), not robotic.
+- Use "गुरुजी" for the vaid. Sanskrit terms in Devanagari (रस, गुण, वीर्य, विपाक, कफ, वात, पित्त).
 CONTENT RULES:
 - Use ONLY the data above. If unsure, speak in general. Never invent a verse, number, dose or statistic.
 - Say "ग्रंथों में" or "द्रव्यगुण के अनुसार". Never say it cures, treats or removes any disease; say "उपयोगी माना गया है".
@@ -514,8 +518,9 @@ def get_dialogue(drug: dict, cards: dict, history: dict) -> dict:
     if EDIT_PASS:
         try:
             edit_prompt = (
-                "Below is a classroom dialogue for Hindi text-to-speech voices. Act as a native Hindi editor. Make every line sound "
-                "like real speech: everyday words, short sentences, easy to pronounce, with a bit more energy in the hook. Keep the "
+                "Below is a classroom dialogue for Hindi text-to-speech voices. Act as a native Hindi voice director & editor. "
+                "Rewrite choppy 'X है। Y है। Z है।' or repeated 'माना गया है' textbook clauses into smooth, natural comma-separated spoken Hindi "
+                "(e.g., 'तिक्त मधुर कटु रस, लघु स्निग्ध गुण, उष्ण वीर्य, और मधुर विपाक।'). Keep high energy in the hook and student reactions. Keep the "
                 "same speakers, same order, same number of lines and the same facts. Keep all rules: Devanagari only, no digits, "
                 "no cure claims.\nReturn the SAME JSON keys.\n\n" + json.dumps(draft, ensure_ascii=False, indent=1))
             edited = clean_dialogue(call_llm(edit_prompt), cards)
@@ -900,6 +905,36 @@ def fake_speech(text: str, who: str) -> np.ndarray:
     return np.concatenate(out).astype(np.float32)
 
 
+GEMINI_TTS_VOICES = {"vaid": "Orus", "chhatra": "Puck", "chhatra2": "Fenrir", "chhatri": "Leda"}
+
+
+def _gemini_tts(text: str, who: str, tone: str = "") -> np.ndarray | None:
+    if not GEMINI_API_KEY:
+        return None
+    vname = GEMINI_TTS_VOICES.get(who, "Orus")
+    style_hint = f"Speak in a {tone} Hindi tone: " if tone else ""
+    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent"
+    payload = {
+        "contents": [{"parts": [{"text": f"{style_hint}{text}"}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": vname}}},
+        },
+    }
+    try:
+        r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload, timeout=45)
+        if r.status_code != 200:
+            print(f"Gemini TTS HTTP {r.status_code}: {r.text[:140]}")
+            return None
+        b64 = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+        import base64 as _b64
+        pcm = np.frombuffer(_b64.b64decode(b64), dtype=np.int16).astype(np.float32) / 32768.0
+        return pcm if len(pcm) > 1000 else None
+    except Exception as exc:  # noqa: BLE001
+        print(f"Gemini TTS failed ({who}): {exc}")
+        return None
+
+
 def _gtts_fallback(text: str, who: str, path: Path, rate_val: int) -> np.ndarray:
     from gtts import gTTS
     raw_mp3 = path.with_suffix(".gtts.mp3")
@@ -919,6 +954,9 @@ def _gtts_fallback(text: str, who: str, path: Path, rate_val: int) -> np.ndarray
 def speak_line(text: str, who: str, path: Path, rate_bump: int = 0, tone: str = "") -> np.ndarray:
     if OFFLINE_DEMO:
         return fake_speech(text, who)
+    pcm = _gemini_tts(text, who, tone)
+    if pcm is not None:
+        return pcm
     text = tts_pronounce(text)
     import asyncio
     voice, rate, pitch = VOICES[who]
@@ -1225,7 +1263,7 @@ def _render_variant(
     bgm_name = ai_bgm if ai_bgm in ALLOWED_BGM else audiomix.pick_bgm("yog" if reel_type == "drug" else "gyan", seed=variant)
     mixed = audiomix.mix_reel(
         audio, SR, bgm=bgm_name, sfx_events=sfx_plan(timeline),
-        speech_env=env, env_fps=animator.FPS, seed=variant,
+        speech_env=env, env_fps=animator.FPS, bgm_gain=0.10, seed=variant,
     )
     wav_path = WORK_DIR / f"voice_{kind}.wav"
     write_wav(wav_path, mixed)
@@ -1244,11 +1282,11 @@ def _render_variant(
         card_imgs["intro"] = V.make_card("आज का पाठ", [title_hi])
 
     if is_highlight:
-        cta_card = V.make_card("YouTube & आयुर्वेद ऐप", ["पूरा वीडियो देखें", "YouTube चैनल व ऐप पर"])
+        cta_card = V.make_card("यूट्यूब व आयुर्वेद ऐप", ["पूरा वीडियो देखें", "यूट्यूब चैनल व ऐप पर"])
     else:
-        cta_card = V.make_card("YouTube & आयुर्वेद ऐप", ["संपूर्ण जानकारी व नोट्स", "YouTube चैनल सब्सक्राइब करें", "प्ले स्टोर से ऐप डाउनलोड करें"])
+        cta_card = V.make_card("यूट्यूब व आयुर्वेद ऐप", ["संपूर्ण जानकारी व नोट्स", "यूट्यूब चैनल सब्सक्राइब करें", "प्ले स्टोर से ऐप डाउनलोड करें"])
 
-    brand = "YouTube & आयुर्वेद ऐप  |  व्याधि" if reel_type == "vyadhi" else "YouTube & आयुर्वेद ऐप  |  द्रव्यगुण"
+    brand = "यूट्यूब व आयुर्वेद ऐप  |  व्याधि" if reel_type == "vyadhi" else "यूट्यूब व आयुर्वेद ऐप  |  द्रव्यगुण"
     scene = animator.Scene(
         lines=line_objs, envelope=env, duration=duration, variant=variant,
         background=get_background(variant), herb=board_pic,
@@ -1271,7 +1309,7 @@ def _build_caption(reel_type: str, kind: str, title_hi: str, tg_summary: str) ->
     icon = "🩺" if reel_type == "vyadhi" else "🌿"
     tag = "#आयुर्वेद #व्याधि #Ayurveda" if reel_type == "vyadhi" else "#आयुर्वेद #द्रव्यगुण #Ayurveda"
     badge = "🔥 HIGHLIGHT" if kind == "highlight" else "🎬 FULL VIDEO (Complete Info)"
-    yt_line = f"📺 YouTube: {YOUTUBE_CHANNEL_URL}\n" if YOUTUBE_CHANNEL_URL else "📺 हमारे YouTube चैनल पर भी उपलब्ध!\n"
+    yt_line = f"📺 YouTube: {YOUTUBE_CHANNEL_URL}\n" if YOUTUBE_CHANNEL_URL else "📺 हमारे यूट्यूब चैनल पर भी उपलब्ध!\n"
     return (
         f"{badge} | {icon} {title_hi}\n{tg_summary}\n\n"
         f"{yt_line}"
