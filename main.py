@@ -44,7 +44,7 @@ for _d in (WORK_DIR, BG_DIR, HERB_DIR):
 
 import vyadhi as VY
 
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
 EDIT_PASS = os.getenv("EDIT_PASS", "1") != "0"
 DRY_RUN = os.getenv("DRY_RUN", "") == "1"  # build the video, skip Telegram and history
@@ -207,14 +207,14 @@ def extract_json_block(text: str) -> dict:
 
 
 def call_gemini(prompt: str, system: str) -> dict:
-    models = [GEMINI_MODEL] + [m for m in ("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash") if m != GEMINI_MODEL]
+    models = [GEMINI_MODEL] + [m for m in ("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite") if m != GEMINI_MODEL]
     last_exc = None
     for model_name in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
         payload = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8},
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6},
         }
         resp = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload, timeout=90)
         if resp.status_code in (404, 429, 500, 503):
@@ -264,7 +264,7 @@ LATIN_TO_DEVANAGARI = {
     "youtube": "यूट्यूब", "video": "वीडियो", "ok": "ठीक", "wow": "वाह", "guru": "गुरु", "ji": "जी",
 }
 # wording that sounds like a cure or a guarantee. Rejected so the model rewrites it.
-CLAIM_PATTERNS = ["इलाज", "ठीक हो", "ठीक कर", "दूर भगा", "जड़ से", "गारंटी", "कैंसर", "रामबाण", "चमत्कार", "100%"]
+CLAIM_PATTERNS = ["इलाज", "ठीक हो", "ठीक कर", "दूर भगा", r"जड़ से (?:खत्म|ख़त्म|समाप्त|ठीक|दूर|मिट|नष्ट|उखाड़)", "गारंटी", "कैंसर", "रामबाण", "चमत्कार", "100%"]
 HINDI_0_99 = [
     "शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ",
     "दस", "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस",
@@ -353,9 +353,9 @@ def validate_line(text: str, check_claims: bool = True) -> None:
     if latin:
         raise ValueError(f"line still has Roman/English words {latin[:5]}. Use Devanagari only")
     for sentence in re.split(r"[।?!]", text):
-        if len(sentence.split()) > 20:
-            raise ValueError("a sentence is longer than 20 words. Use short spoken sentences")
-    hits = [p for p in CLAIM_PATTERNS if p in text]
+        if len(sentence.split()) > 24:
+            raise ValueError(f"this sentence has {len(sentence.split())} words (max 24): '{sentence.strip()[:70]}'. Split only THAT sentence in two")
+    hits = [p for p in CLAIM_PATTERNS if re.search(p, text)]
     if check_claims and hits:
         raise ValueError(f"contains cure/guarantee wording {hits}. Say 'ग्रंथों में बताया गया है' instead")
 
@@ -370,6 +370,36 @@ def _clean_tone(raw_tone: str, who: str, idx: int) -> str:
     if idx == 0:
         return "hook"
     return "warm" if who == "vaid" else "curious"
+
+
+# ---- script quality gate (catches what the per-line validator cannot) ----
+_DRUG_TOKENS: set = set()
+_QC_STOP = {"गुरुजी", "इसका", "इसके", "इसकी", "इसे", "बताया", "बताए", "गया", "गई", "गए", "उपयोगी", "माना", "मानी", "माने",
+            "द्रव्यगुण", "ग्रंथों", "वाह", "शाबाश", "याद", "रखिए", "क्या", "कौन", "किसमें", "होता", "होती", "होते", "आख़िर",
+            "जाता", "जाती", "तो", "और", "भी", "में", "से", "का", "की", "के", "है", "हैं", "यह", "यही", "साथ", "ही", "कहा", "जाना"}
+
+
+def check_script_quality(lines: list) -> None:
+    for l in lines:
+        sents = [x.strip() for x in re.split(r"[।?!]", l["text"]) if x.strip()]
+        if len(sents) >= 3 and sum(1 for x in sents if x.endswith(("है", "हैं"))) >= 3:
+            raise ValueError(f"the line '{l['text'][:45]}...' is a choppy list ('X है। Y है। Z है।'). Join those facts into ONE flowing sentence with commas and 'और'")
+    maana = [len(re.findall(r"माना गया|मानी गई|माने गए", l["text"])) for l in lines]
+    if max(maana, default=0) >= 2 or sum(maana) >= 3:
+        raise ValueError("'माना गया है' is repeated. Use it at most once in the whole script; use 'कहा गया है', 'बताया गया है' or a direct statement elsewhere")
+    seen: dict = {}
+    for i, l in enumerate(lines):
+        for w in set(re.findall(r"[ऀ-ॣ]+", l["text"])):
+            if len(w) >= 3 and w not in _QC_STOP and w not in _DRUG_TOKENS:
+                seen.setdefault(w, set()).add(i)
+    rep_words = [w for w, idx in seen.items() if len(idx) >= 3]
+    if rep_words:
+        raise ValueError(f"the word '{rep_words[0]}' appears in 3+ lines, so the script repeats itself. Every line must add a NEW fact; say each fact only once")
+    vi = next((i for i, l in enumerate(lines) if l["who"] == "vaid" and l.get("card") in ("prayog", "yog")), None)
+    if vi:
+        prev = lines[vi - 1]
+        if prev["who"] == "vaid" or "?" not in prev["text"]:
+            raise ValueError("the line right before the teacher's uses/yog line must be a STUDENT QUESTION (e.g. 'वाह गुरुजी! तो इसका आमयिक प्रयोग किसमें होता है?'), not a plain reaction")
 
 
 def clean_dialogue(data: dict, cards: dict) -> dict:
@@ -398,8 +428,25 @@ def clean_dialogue(data: dict, cards: dict) -> dict:
     hook = normalize_for_tts(str(data.get("hook_text", ""))) or out[0]["text"]
     if re.search(r"[A-Za-z]", hook) or len(hook.split()) > 10:
         hook = out[0]["text"]
+    check_script_quality(out)
     bgm = str(data.get("bgm", "")).strip().lower()
     return {"lines": out, "hook_text": hook, "bgm": bgm if bgm in ALLOWED_BGM else "", "telegram_caption": str(data.get("telegram_caption", "")).strip()}
+
+
+GOLD_EXAMPLE = """{
+  "hook_text": "अश्वगंधा में घोड़े जैसा क्या ख़ास?",
+  "bgm": "warm",
+  "lines": [
+    {"who": "chhatra", "text": "गुरुजी, अश्वगंधा में आख़िर घोड़े जैसा क्या ख़ास होता है?", "card": "intro", "tone": "hook"},
+    {"who": "vaid", "text": "इसकी जड़ से अश्व जैसी गंध आती है, और यह शरीर को बल भी देती है।", "card": "pehchan", "tone": "warm"},
+    {"who": "vaid", "text": "इसका रस पंचक है, तिक्त, मधुर, कटु रस, लघु स्निग्ध गुण, उष्ण वीर्य, और मधुर विपाक।", "card": "panchak", "tone": "calm"},
+    {"who": "chhatra2", "text": "गुरुजी, इसके मुख्य कर्म क्या बताए गए हैं?", "card": "karma", "tone": "curious"},
+    {"who": "vaid", "text": "ग्रंथों में इसे मस्तिष्क शामक, बल्य, बृंहण और रसायन कहा गया है।", "card": "karma", "tone": "warm"},
+    {"who": "chhatri", "text": "वाह गुरुजी! तो इसका आमयिक प्रयोग किसमें होता है?", "card": "prayog", "tone": "excited"},
+    {"who": "vaid", "text": "अनिद्रा, कमर दर्द और शुक्र दौर्बल्य में उपयोगी माना गया है, और अश्वगंधारिष्ट इसका प्रसिद्ध योग है।", "card": "yog", "tone": "warm"}
+  ],
+  "telegram_caption": "आज का द्रव्य, अश्वगंधा।"
+}"""
 
 
 def build_prompt(drug: dict, cards: dict, avoid_hooks: list[str]) -> str:
@@ -421,7 +468,7 @@ STRUCTURE (7 to 9 lines, 65 to 90 words in total):
    unexpected karma). Start with a strong word. Example style, other topic: "गुरुजी, यह जड़ी पानी में डूबे तो असली क्यों मानी जाती है?"
 2. vaid: answers the hook in a surprising, story-like way (card "intro" or "pehchan").
 3. vaid: ras, guna, virya, vipak (card "panchak"). 4. vaid: karma (card "karma").
-5. chhatri: a 3 to 7 word excited reaction. 6. vaid: one or two textbook uses (card "prayog" or "yog").
+5. chhatri: an excited QUESTION (4 to 10 words) that sets up the uses, e.g. "वाह गुरुजी! तो इसका आमयिक प्रयोग किसमें होता है?". 6. vaid: two textbook uses from "prayog" plus the famous yog if the data has one.
 7. vaid: a catchy one-line memory trick so students remember the drug. (Do NOT mention any app. That line is added later.)
 Include chhatra2 (second boy student) for a quick follow-up question or reaction in the middle so all 3 students participate.
 
@@ -438,6 +485,18 @@ CONTENT RULES:
 - Say "ग्रंथों में" or "द्रव्यगुण के अनुसार". Never say it cures, treats or removes any disease; say "उपयोगी माना गया है".
 - No doses and no advice to stop any medicine.
 {"- Hooks already used, do not repeat them: " + " | ".join(avoid_hooks[-6:]) if avoid_hooks else ""}
+
+QUALITY RULES (the script is rejected automatically if you break them):
+- Every line adds ONE NEW fact. Never say the same fact (for example the smell, or the name) in two different lines.
+- Mention 4 to 5 karma from the data, not just 2. Mention 2 uses from "aamik_prayog" and one yog from "visesh_yog" when they exist.
+- The hook line must NOT be reused as the teacher's first answer; the teacher adds something new.
+- Facts only from the data: do not add words like "ताज़ी", "श्रेष्ठ", "सर्वोत्तम" that are not in the data.
+- Never write the phrase "जड़ से" followed by खत्म/ठीक/दूर. Plain "जड़" for the root is fine.
+- Use "माना गया है" at most once in the whole script.
+- Do NOT write "X है। Y है। Z है।"; put them in ONE sentence with commas and "और".
+
+EXAMPLE of the quality and rhythm expected (a different drug's data; copy the STRUCTURE and FLOW, never its facts):
+{GOLD_EXAMPLE}
 
 VOICE & DELIVERY DIRECTION (you are also the Voice Director):
 - Pick "bgm" mood for this drug: "calm" | "warm" | "bright" | "mystic".
@@ -456,50 +515,69 @@ Return strictly valid JSON with exactly these keys:
 
 
 def template_dialogue(drug: dict, cards: dict) -> dict:
-    """Facts-only fallback script built straight from the data, used if the LLM is down or keeps failing."""
+    """Facts-only fallback built straight from the data. Uses ALL the useful fields (pehchan, 5 karma, 2 prayog, yog)."""
     name = spoken_name(drug)
     rp = drug.get("ras_panchak", {}) or {}
     lines = []
 
-    def add(who, text, card=""):
+    def add(who, text, card="", tone=""):
         text = normalize_for_tts(text)
         try:
             validate_line(text)
-        except ValueError:
-            return
-        lines.append({"who": who, "text": text, "card": card if card in cards else ""})
+        except ValueError as exc:
+            print(f"[template] dropped line ({exc}): {text[:50]}")
+            return False
+        lines.append({"who": who, "text": text, "card": card if card in cards else "", "tone": tone})
+        return True
 
-    ident = drug.get("identification")
-    add("chhatra", f"गुरुजी, द्रव्यगुण में {name} इतना ख़ास क्यों माना गया है?", "intro")
+    ident = re.sub(r"\s*\([^)]*\)", "", str(drug.get("identification") or "")).strip(" ।.")
+    add("chhatra", f"गुरुजी, द्रव्यगुण में {name} इतना ख़ास क्यों माना गया है?", "intro", "hook")
     syn = [x for x in drug.get("synonyms", []) if x.strip() and x.strip() not in name][:3]
-    add("vaid", f"शाबाश! {name} को {_join(syn)} नामों से भी जाना जाता है।" if syn else f"शाबाश! आज हम {name} को समझेंगे।", "intro")
     if ident:
-        add("vaid", f"पहचान सुनिए, {ident}", "pehchan")
-    pk = [f"रस {_join(rp['ras'])}" if rp.get("ras") else "", f"गुण {_join(rp['guna'])}" if rp.get("guna") else "",
-          f"वीर्य {_join(rp['virya'])}" if rp.get("virya") else "", f"विपाक {_join(rp['vipak'])}" if rp.get("vipak") else ""]
-    pk = [p for p in pk if p]
-    if pk:
-        add("vaid", "इसका रस पंचक है, " + ", ".join(pk) + "।", "panchak")
-    if drug.get("karma"):
-        add("chhatra2", "गुरुजी, इसके मुख्य कर्म क्या बताए गए हैं?", "karma")
-        add("vaid", "इसके कर्म हैं, " + _join(drug["karma"][:3]) + "।", "karma")
-    add("chhatri", "वाह गुरुजी, कितना रोचक है!")
-    for p in (drug.get("aamik_prayog") or [])[:2]:
-        add("vaid", f"ग्रंथों में बताया गया है, {p}।" if "उपयोगी" in p else f"ग्रंथों में इसे {p} उपयोगी माना गया है।", "prayog")
-        if any(l["card"] == "prayog" for l in lines):
-            break
-    add("vaid", f"याद रखिए, {name} का रस पंचक और कर्म, बस यही कुंजी है।", "panchak")
+        add("vaid", f"शाबाश! पहचान सुनिए, {ident}।", "pehchan", "warm")
+    elif syn:
+        add("vaid", f"शाबाश! {name} को {_join(syn)} नामों से भी जाना जाता है।", "intro", "warm")
+    else:
+        add("vaid", f"शाबाश! आज हम {name} को समझेंगे।", "intro", "warm")
+    parts = []
+    if rp.get("ras"):
+        parts.append(f"{_join(rp['ras'])} रस")
+    if rp.get("guna"):
+        parts.append(f"{_join(rp['guna'])} गुण")
+    if rp.get("virya"):
+        parts.append(f"{_join(rp['virya'])} वीर्य")
+    if rp.get("vipak"):
+        parts.append(f"{_join(rp['vipak'])} विपाक")
+    if parts:
+        add("vaid", "इसका रस पंचक है, " + ", ".join(parts[:-1]) + (", और " if len(parts) > 1 else "") + parts[-1] + "।", "panchak", "calm")
+    karma = [str(k) for k in (drug.get("karma") or [])]
+    if karma:
+        add("chhatra2", "गुरुजी, इसके मुख्य कर्म क्या बताए गए हैं?", "karma", "curious")
+        add("vaid", "ग्रंथों में इसे " + _join(karma[:5]) + " कहा गया है।", "karma", "warm")
+    uses = [str(p).strip(" ।") for p in (drug.get("aamik_prayog") or [])]
+    yogs = [str(y) for y in (drug.get("visesh_yog") or drug.get("vis_yog") or [])]
+    if uses or yogs:
+        add("chhatri", "वाह गुरुजी! तो इसका आमयिक प्रयोग किसमें होता है?", "prayog", "excited")
+    if uses:
+        done = add("vaid", f"ग्रंथों में बताया गया है, {uses[0]}। साथ ही {uses[1]}।", "prayog", "warm") if len(uses) > 1 else False
+        if not done:
+            add("vaid", f"ग्रंथों में बताया गया है, {uses[0]}।", "prayog", "warm")
+    if yogs:
+        add("vaid", f"इसके प्रसिद्ध योग हैं, {_join(yogs[:3])}।", "yog", "warm")
     if len(lines) < 5:
         raise RuntimeError("Not enough data to build a fallback script")
-    return {"lines": lines, "hook_text": lines[0]["text"], "telegram_caption": f"आज का द्रव्य, {name}। द्रव्यगुण की पूरी जानकारी हमारे ऐप में।"}
+    return {"lines": lines, "hook_text": f"{name} में ऐसा क्या ख़ास?", "telegram_caption": f"आज का द्रव्य, {name}। द्रव्यगुण की पूरी जानकारी हमारे ऐप में।"}
 
 
 def get_dialogue(drug: dict, cards: dict, history: dict) -> dict:
     if OFFLINE_DEMO:
         return template_dialogue(drug, cards)
+    _DRUG_TOKENS.clear()
+    for _n in [drug.get("dravya_naam", ""), drug.get("hindi_naam", "")] + list(drug.get("synonyms", []) or []):
+        _DRUG_TOKENS.update(re.findall(r"[ऀ-ॣ]+", str(_n)))
     prompt = build_prompt(drug, cards, history.get("recent_hooks", []))
     feedback, draft = "", None
-    for attempt in range(1, 4):
+    for attempt in range(1, 5):
         try:
             draft = clean_dialogue(call_llm(prompt + feedback), cards)
             break
