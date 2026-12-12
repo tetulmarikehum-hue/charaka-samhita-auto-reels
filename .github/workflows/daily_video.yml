@@ -54,7 +54,7 @@ jobs:
           CUSTOM_TEXT: ${{ inputs.custom_text }}
           YOUTUBE_CHANNEL_URL: ${{ secrets.YOUTUBE_CHANNEL_URL }}
           VIDEO_MODE: "both"
-          GEMINI_MODEL: "gemini-3.5-flash"
+          GEMINI_MODEL: "gemini-3.5-flash-lite"
           OPENROUTER_MODEL: "openrouter/free"
         run: python main.py
 
