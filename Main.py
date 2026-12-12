@@ -1,0 +1,1298 @@
+"""Ayurveda auto-reels (Dravya + Vyadhi).
+
+One reel per day at 16:00 IST. The type alternates every day:
+  • Dravya (drug) from drugs.json  →  next day  →  Vyadhi (disease) from vyadhis.json  →  ...
+
+Each reel is a classroom scene: vaid + 3 students, lip-sync, gestures, info board, strong hook, app CTA.
+Telegram delivery + optional on-demand triggers (drug / vyadhi name) via Cloudflare Worker.
+"""
+import base64
+import difflib
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+import wave
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import requests
+from PIL import Image
+
+import animator
+import audiomix
+import visuals as V
+from characters import build_all as build_characters
+
+ROOT = Path(__file__).parent
+DRUGS_FILE = ROOT / "drugs.json"
+VYADHIS_FILE = ROOT / "vyadhis.json"
+HISTORY_FILE = ROOT / "history.json"
+WORK_DIR = ROOT / "build"
+ASSETS = ROOT / "assets"
+APP_ASSETS_DIR = ASSETS / "app"
+BG_DIR = ASSETS / "backgrounds"
+HERB_DIR = ASSETS / "herbs"
+CHAR_DIR = ASSETS / "characters"
+for _d in (WORK_DIR, BG_DIR, HERB_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
+
+import vyadhi as VY
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
+EDIT_PASS = os.getenv("EDIT_PASS", "1") != "0"
+DRY_RUN = os.getenv("DRY_RUN", "") == "1"  # build the video, skip Telegram and history
+OFFLINE_DEMO = os.getenv("OFFLINE_DEMO", "") == "1"  # dev only: no LLM, no AI images, synthetic voice
+SKIP_DELIVERY = DRY_RUN or OFFLINE_DEMO
+
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "").strip()
+CF_API_TOKEN = os.getenv("CF_API_TOKEN", "").strip()
+POLLINATIONS_API_KEY = os.getenv("POLLINATIONS_API_KEY", "").strip()
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+CUSTOM_TEXT = os.getenv("CUSTOM_TEXT", "").strip()
+PLAY_STORE_URL = os.getenv("PLAY_STORE_URL", "https://play.google.com/store/apps/details?id=com.theayurveda.app")
+YOUTUBE_CHANNEL_URL = (os.getenv("YOUTUBE_CHANNEL_URL", "").strip() or "https://youtube.com/@ayur07verse")
+VIDEO_MODE = os.getenv("VIDEO_MODE", "both").strip().lower()  # both | highlight | full
+
+# Edge TTS voices. Only two Hindi voices exist, so the boy student is the male voice with a higher pitch.
+VOICES = {
+    "vaid": (os.getenv("TTS_VOICE_VAID", "hi-IN-MadhurNeural"), os.getenv("TTS_RATE_VAID", "-3%"), "-2Hz"),
+    "chhatra": (os.getenv("TTS_VOICE_CHHATRA", "hi-IN-MadhurNeural"), "+8%", "+32Hz"),
+    "chhatra2": (os.getenv("TTS_VOICE_CHHATRA2", "hi-IN-MadhurNeural"), "+5%", "+18Hz"),
+    "chhatri": (os.getenv("TTS_VOICE_CHHATRI", "hi-IN-SwaraNeural"), "+6%", "+0Hz"),
+}
+SR = 24000
+LEAD_IN, GAP, TAIL = 0.45, 0.28, 0.9
+MAX_REEL_SECONDS = 58.0
+CTA_TEXT_DRUG_HIGHLIGHT = "इस द्रव्य की पूरी जानकारी वाला मुख्य वीडियो हमारे यूट्यूब चैनल और आयुर्वेद ऐप पर देखें।"
+CTA_TEXT_VYADHI_HIGHLIGHT = "इस व्याधि की पूरी और विस्तृत जानकारी वाला मुख्य वीडियो हमारे यूट्यूब चैनल और आयुर्वेद ऐप पर देखें।"
+CTA_TEXT_DRUG_FULL = "इस द्रव्य की संपूर्ण जानकारी, नोट्स और ऐसे ही अन्य विषय हमारे यूट्यूब चैनल और आयुर्वेद ऐप पर उपलब्ध हैं। चैनल को सब्सक्राइब करें और ऐप डाउनलोड करें।"
+CTA_TEXT_VYADHI_FULL = "इस व्याधि की संपूर्ण जानकारी, नोट्स और ऐसे ही अन्य विषय हमारे यूट्यूब चैनल और आयुर्वेद ऐप पर उपलब्ध हैं। चैनल को सब्सक्राइब करें और ऐप डाउनलोड करें।"
+CTA_TEXT = CTA_TEXT_DRUG_HIGHLIGHT  # default, overridden per reel type
+
+
+def load_json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save_json(path: Path, data) -> None:
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# 1. Drugs: names, lookup, info cards
+# ---------------------------------------------------------------------------
+def split_name(dravya_naam: str) -> tuple[str, str]:
+    m = re.match(r"^(.*)\(([^()]*)\)\s*$", dravya_naam.strip())
+    if m:
+        return m.group(1).strip(), m.group(2).strip()
+    return dravya_naam.strip(), ""
+
+
+def spoken_name(drug: dict) -> str:
+    hi, _ = split_name(drug["dravya_naam"])
+    return re.sub(r"\s*-\s*", ", ", hi).replace("(", "").replace(")", "").strip()
+
+
+def slugify(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "drug"
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[\s\-_.()/,]+", "", s.lower().strip())
+
+
+def drug_keys(d: dict) -> list[str]:
+    hi, lat = split_name(d["dravya_naam"])
+    keys = [d["dravya_naam"], hi, lat] + re.split(r"[/,]", d.get("hindi_naam", "")) + list(d.get("synonyms", []))
+    return [k for k in (_norm(k) for k in keys) if k]
+
+
+def find_drug(drugs: list, query: str) -> int | None:
+    q = _norm(query)
+    if len(q) < 2:
+        return None
+    keys = [drug_keys(d) for d in drugs]
+    for i, ks in enumerate(keys):
+        if q in ks:
+            return i
+    for i, ks in enumerate(keys):
+        if any(k.startswith(q) for k in ks):
+            return i
+    if len(q) >= 3:
+        for i, ks in enumerate(keys):
+            if any(q in k for k in ks):
+                return i
+    flat = [(k, i) for i, ks in enumerate(keys) for k in ks]
+    close = difflib.get_close_matches(q, [k for k, _ in flat], n=1, cutoff=0.72)
+    if close:
+        return next(i for k, i in flat if k == close[0])
+    return None
+
+
+def _join(v) -> str:
+    if isinstance(v, (list, tuple)):
+        return ", ".join(str(x) for x in v if str(x).strip())
+    return str(v or "").strip()
+
+
+def build_cards(d: dict) -> dict[str, tuple[str, list[str]]]:
+    rp = d.get("ras_panchak", {}) or {}
+    yog = d.get("visesh_yog") or d.get("vis_yog") or []
+    cards = {}
+    intro = []
+    if d.get("hindi_naam"):
+        intro.append(f"हिंदी नाम: {d['hindi_naam']}")
+    if d.get("synonyms"):
+        intro.append(f"पर्याय: {_join(d['synonyms'][:3])}")
+    if d.get("projyang"):
+        intro.append(f"उपयोगी अंग: {_join(d['projyang'])}")
+    if intro:
+        cards["intro"] = ("परिचय", intro)
+    pk = []
+    for label, key in (("रस", "ras"), ("गुण", "guna"), ("वीर्य", "virya"), ("विपाक", "vipak")):
+        if rp.get(key):
+            pk.append(f"{label}: {_join(rp[key])}")
+    if pk:
+        cards["panchak"] = ("रस पंचक", pk)
+    if d.get("karma"):
+        cards["karma"] = ("कर्म", [str(k) for k in d["karma"][:4]])
+    if d.get("aamik_prayog"):
+        cards["prayog"] = ("आमयिक प्रयोग", [str(k) for k in d["aamik_prayog"][:3]])
+    if yog:
+        cards["yog"] = ("विशेष योग", [str(k) for k in yog[:4]])
+    if d.get("identification"):
+        cards["pehchan"] = ("पहचान", [str(d["identification"])])
+    return cards
+
+
+# ---------------------------------------------------------------------------
+# 2. Script: LLM, Hindi cleanup, validation
+# ---------------------------------------------------------------------------
+SYSTEM_PROMPT = (
+    "You are a senior Ayurveda (Dravyaguna) teacher who writes short classroom dialogues in natural spoken Hindi for "
+    "text-to-speech voices. You only use facts that are given to you and never invent verses, numbers or claims. "
+    "Return ONLY valid JSON."
+)
+
+
+def extract_json_block(text: str) -> dict:
+    cleaned = re.sub(r"^```(?:json)?\s*", "", text.strip())
+    cleaned = re.sub(r"\s*```$", "", cleaned)
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError(f"No JSON found in LLM response:\n{text[:300]}")
+    return json.loads(cleaned[start: end + 1])
+
+
+def call_gemini(prompt: str, system: str) -> dict:
+    models = [GEMINI_MODEL] + [m for m in ("gemini-2.5-flash", "gemini-2.5-flash-lite") if m != GEMINI_MODEL]
+    last_exc = None
+    for model_name in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+        payload = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8},
+        }
+        resp = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload, timeout=90)
+        if resp.status_code in (404, 429, 500, 503):
+            last_exc = requests.HTTPError(f"{resp.status_code} for {model_name}")
+            continue
+        resp.raise_for_status()
+        return extract_json_block(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+    raise last_exc
+
+
+def call_openrouter(prompt: str, system: str) -> dict:
+    headers = {"Authorization": f"Bearer {OPENROUTER_API_KEY}", "Content-Type": "application/json",
+               "HTTP-Referer": "https://github.com/ayurveda-auto-reels", "X-Title": "Dravyaguna Auto Reels"}
+    payload = {"model": OPENROUTER_MODEL, "temperature": 0.8,
+               "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+    resp = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload, timeout=90)
+    resp.raise_for_status()
+    return extract_json_block(resp.json()["choices"][0]["message"]["content"])
+
+
+def call_llm(prompt: str, system: str = SYSTEM_PROMPT) -> dict:
+    providers = []
+    if GEMINI_API_KEY:
+        providers.append(("Gemini", call_gemini))
+    if OPENROUTER_API_KEY:
+        providers.append(("OpenRouter", call_openrouter))
+    if not providers:
+        raise RuntimeError("Set GEMINI_API_KEY (recommended) or OPENROUTER_API_KEY.")
+    last = None
+    for name, fn in providers:
+        try:
+            print(f"Calling {name}...")
+            return fn(prompt, system)
+        except Exception as exc:  # noqa: BLE001
+            print(f"{name} failed: {exc}")
+            last = exc
+    raise RuntimeError(f"All LLM providers failed: {last}")
+
+
+LATIN_TO_DEVANAGARI = {
+    "ayurveda": "आयुर्वेद", "ayurvedic": "आयुर्वेदिक", "charaka": "चरक", "charak": "चरक", "samhita": "संहिता",
+    "vata": "वात", "pitta": "पित्त", "kapha": "कफ", "dosha": "दोष", "agni": "अग्नि", "ojas": "ओज", "dhatu": "धातु",
+    "ghee": "घी", "tulsi": "तुलसी", "amla": "आंवला", "haldi": "हल्दी", "vaidya": "वैद्य", "app": "ऐप",
+    "ok": "ठीक", "wow": "वाह", "guru": "गुरु", "ji": "जी",
+}
+# wording that sounds like a cure or a guarantee. Rejected so the model rewrites it.
+CLAIM_PATTERNS = ["इलाज", "ठीक हो", "ठीक कर", "दूर भगा", "जड़ से", "गारंटी", "कैंसर", "रामबाण", "चमत्कार", "100%"]
+HINDI_NUMS = {"0": "शून्य", "1": "एक", "2": "दो", "3": "तीन", "4": "चार", "5": "पाँच", "6": "छह", "7": "सात", "8": "आठ",
+              "9": "नौ", "10": "दस", "12": "बारह", "15": "पंद्रह", "20": "बीस", "24": "चौबीस", "30": "तीस", "100": "सौ"}
+DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def digits_to_hindi(t: str) -> str:
+    t = t.translate(DEVANAGARI_DIGITS)
+
+    def repl(m):
+        n = m.group(0)
+        return HINDI_NUMS.get(n) or " ".join(HINDI_NUMS.get(c, c) for c in n)
+    return re.sub(r"\d+", repl, t)
+
+
+def normalize_for_tts(text: str) -> str:
+    t = digits_to_hindi(text.replace("|", "।"))
+    for src, dst in LATIN_TO_DEVANAGARI.items():
+        t = re.sub(rf"\b{re.escape(src)}\b", dst, t, flags=re.IGNORECASE)
+    # drop emoji, zero-width and variation-selector characters the TTS voice would stumble on
+    t = re.sub("[\u200b\u200c\u200d\u2060\ufeff\ufe0f\u2600-\u27bf\U0001f000-\U0001faff]", "", t)
+    for ch in ("…", "...", "—", "–", ":", ";"):
+        t = t.replace(ch, ", ")
+    t = re.sub(r"[\"'“”‘’()\[\]{}*_#`~/\\<>@]", "", t)
+    t = t.replace("\n", " ")
+    t = re.sub(r"(?<=[ऀ-ॿ])\.(?=\s|$)", "।", t)
+    t = re.sub(r"\s*,\s*", ", ", t)
+    t = re.sub(r"(,\s*){2,}", ", ", t)
+    t = re.sub(r"\s+([।?!,])", r"\1", t)
+    t = re.sub(r"\s+", " ", t).strip(" ,")
+    if t and t[-1] not in "।?!":
+        t += "।"
+    return t
+
+
+def validate_line(text: str, check_claims: bool = True) -> None:
+    latin = re.findall(r"[A-Za-z]+", text)
+    if latin:
+        raise ValueError(f"line still has Roman/English words {latin[:5]}. Use Devanagari only")
+    for sentence in re.split(r"[।?!]", text):
+        if len(sentence.split()) > 20:
+            raise ValueError("a sentence is longer than 20 words. Use short spoken sentences")
+    hits = [p for p in CLAIM_PATTERNS if p in text]
+    if check_claims and hits:
+        raise ValueError(f"contains cure/guarantee wording {hits}. Say 'ग्रंथों में बताया गया है' instead")
+
+
+ALLOWED_WHO = {"vaid", "chhatra", "chhatra2", "chhatri"}
+
+
+def clean_dialogue(data: dict, cards: dict) -> dict:
+    lines = data.get("lines")
+    if not isinstance(lines, list) or not 5 <= len(lines) <= 11:
+        raise ValueError("'lines' must be a list of 5 to 11 dialogue lines")
+    out, words = [], 0
+    for i, ln in enumerate(lines):
+        who = str(ln.get("who", "")).strip().lower()
+        if who not in ALLOWED_WHO:
+            raise ValueError(f"line {i + 1}: 'who' must be one of vaid, chhatra, chhatra2, chhatri")
+        text = normalize_for_tts(str(ln.get("text", "")))
+        if len(text.split()) < 2:
+            raise ValueError(f"line {i + 1} is empty")
+        validate_line(text)
+        card = str(ln.get("card", "")).strip().lower()
+        out.append({"who": who, "text": text, "card": card if card in cards else ""})
+        words += len(text.split())
+    if out[0]["who"] != "chhatra":
+        raise ValueError("line 1 must be the student (chhatra) asking the hook question")
+    if not any(l["who"] == "vaid" for l in out):
+        raise ValueError("need vaid lines")
+    if not 50 <= words <= 105:
+        raise ValueError(f"dialogue has {words} words, it must be 60 to 95")
+    hook = normalize_for_tts(str(data.get("hook_text", ""))) or out[0]["text"]
+    if re.search(r"[A-Za-z]", hook) or len(hook.split()) > 10:
+        hook = out[0]["text"]
+    return {"lines": out, "hook_text": hook, "telegram_caption": str(data.get("telegram_caption", "")).strip()}
+
+
+def build_prompt(drug: dict, cards: dict, avoid_hooks: list[str]) -> str:
+    facts = {k: v for k, v in drug.items() if k not in ("botanical_name", "family")}
+    return f"""
+DRUG DATA (the ONLY facts you may use, from an Ayurveda Dravyaguna textbook):
+{json.dumps(facts, ensure_ascii=False, indent=1)}
+
+Spoken name of the drug in Devanagari: {spoken_name(drug)}
+Cards available on the classroom board (use these keys in "card"): {", ".join(cards.keys())}
+
+Task: write a short classroom scene for a vertical reel. A vaid (teacher) teaches students. Speakers:
+  "chhatra" = first curious boy student, "chhatra2" = second boy student (green shirt), "chhatri" = girl student, "vaid" = the teacher.
+The viewers are Ayurveda students and learners. The reel must make them WANT to listen to the end.
+
+STRUCTURE (7 to 9 lines, 65 to 90 words in total):
+1. chhatra: a HOOK question, 6 to 12 words, that creates curiosity about THIS drug using one surprising or unusual fact that
+   is really in the data (an identification test, a strange synonym, an unusual ras-guna combination, a special yog, an
+   unexpected karma). Start with a strong word. Example style, other topic: "गुरुजी, यह जड़ी पानी में डूबे तो असली क्यों मानी जाती है?"
+2. vaid: answers the hook in a surprising, story-like way (card "intro" or "pehchan").
+3. vaid: ras, guna, virya, vipak (card "panchak"). 4. vaid: karma (card "karma").
+5. chhatri: a 3 to 7 word excited reaction. 6. vaid: one or two textbook uses (card "prayog" or "yog").
+7. vaid: a catchy one-line memory trick so students remember the drug. (Do NOT mention any app. That line is added later.)
+Include chhatra2 (second boy student) for a quick follow-up question or reaction in the middle so all 3 students participate.
+
+LANGUAGE RULES (read aloud by a Hindi voice):
+- Pure spoken Hindi in Devanagari only. No Roman letters, no digits, no emojis, no quotes, no brackets.
+- Short sentences of 4 to 10 words ending with । or ?. Warm, energetic and friendly, like a good teacher. Use "गुरुजी" for the vaid.
+- Sanskrit terms in Devanagari (रस, गुण, वीर्य, विपाक, कफ, वात, पित्त). Use common words, avoid long compounds.
+CONTENT RULES:
+- Use ONLY the data above. If unsure, speak in general. Never invent a verse, number, dose or statistic.
+- Say "ग्रंथों में" or "द्रव्यगुण के अनुसार". Never say it cures, treats or removes any disease; say "उपयोगी माना गया है".
+- No doses and no advice to stop any medicine.
+{"- Hooks already used, do not repeat them: " + " | ".join(avoid_hooks[-6:]) if avoid_hooks else ""}
+
+Return strictly valid JSON with exactly these keys:
+{{
+  "hook_text": "the hook as a punchy on-screen line, max 9 words, Devanagari",
+  "lines": [{{"who": "chhatra", "text": "...", "card": "intro"}}, ...],
+  "telegram_caption": "2 short lines in simple Hindi about this drug"
+}}
+"""
+
+
+def template_dialogue(drug: dict, cards: dict) -> dict:
+    """Facts-only fallback script built straight from the data, used if the LLM is down or keeps failing."""
+    name = spoken_name(drug)
+    rp = drug.get("ras_panchak", {}) or {}
+    lines = []
+
+    def add(who, text, card=""):
+        text = normalize_for_tts(text)
+        try:
+            validate_line(text)
+        except ValueError:
+            return
+        lines.append({"who": who, "text": text, "card": card if card in cards else ""})
+
+    ident = drug.get("identification")
+    add("chhatra", f"गुरुजी, द्रव्यगुण में {name} इतना ख़ास क्यों माना गया है?", "intro")
+    syn = [x for x in drug.get("synonyms", []) if x.strip() and x.strip() not in name][:3]
+    add("vaid", f"शाबाश! {name} को {_join(syn)} नामों से भी जाना जाता है।" if syn else f"शाबाश! आज हम {name} को समझेंगे।", "intro")
+    if ident:
+        add("vaid", f"पहचान सुनिए, {ident}", "pehchan")
+    pk = [f"रस {_join(rp['ras'])}" if rp.get("ras") else "", f"गुण {_join(rp['guna'])}" if rp.get("guna") else "",
+          f"वीर्य {_join(rp['virya'])}" if rp.get("virya") else "", f"विपाक {_join(rp['vipak'])}" if rp.get("vipak") else ""]
+    pk = [p for p in pk if p]
+    if pk:
+        add("vaid", "इसका रस पंचक है, " + ", ".join(pk) + "।", "panchak")
+    if drug.get("karma"):
+        add("chhatra2", "गुरुजी, इसके मुख्य कर्म क्या बताए गए हैं?", "karma")
+        add("vaid", "इसके कर्म हैं, " + _join(drug["karma"][:3]) + "।", "karma")
+    add("chhatri", "वाह गुरुजी, कितना रोचक है!")
+    for p in (drug.get("aamik_prayog") or [])[:2]:
+        add("vaid", f"ग्रंथों में बताया गया है, {p}।" if "उपयोगी" in p else f"ग्रंथों में इसे {p} उपयोगी माना गया है।", "prayog")
+        if any(l["card"] == "prayog" for l in lines):
+            break
+    add("vaid", f"याद रखिए, {name} का रस पंचक और कर्म, बस यही कुंजी है।", "panchak")
+    if len(lines) < 5:
+        raise RuntimeError("Not enough data to build a fallback script")
+    return {"lines": lines, "hook_text": lines[0]["text"], "telegram_caption": f"आज का द्रव्य, {name}। द्रव्यगुण की पूरी जानकारी हमारे ऐप में।"}
+
+
+def get_dialogue(drug: dict, cards: dict, history: dict) -> dict:
+    if OFFLINE_DEMO:
+        return template_dialogue(drug, cards)
+    prompt = build_prompt(drug, cards, history.get("recent_hooks", []))
+    feedback, draft = "", None
+    for attempt in range(1, 4):
+        try:
+            draft = clean_dialogue(call_llm(prompt + feedback), cards)
+            break
+        except ValueError as exc:
+            print(f"Draft {attempt} rejected: {exc}")
+            feedback = f"\n\nYour previous answer was rejected because: {exc}. Fix this and return the full JSON again."
+        except RuntimeError as exc:
+            print(f"LLM unavailable: {exc}")
+            break
+        except Exception as exc:  # noqa: BLE001
+            print(f"Draft {attempt} error: {exc}")
+            time.sleep(3)
+    if draft is None:
+        print("Using the facts-only template script.")
+        return template_dialogue(drug, cards)
+    if EDIT_PASS:
+        try:
+            edit_prompt = (
+                "Below is a classroom dialogue for Hindi text-to-speech voices. Act as a native Hindi editor. Make every line sound "
+                "like real speech: everyday words, short sentences, easy to pronounce, with a bit more energy in the hook. Keep the "
+                "same speakers, same order, same number of lines and the same facts. Keep all rules: Devanagari only, no digits, "
+                "no cure claims.\nReturn the SAME JSON keys.\n\n" + json.dumps(draft, ensure_ascii=False, indent=1))
+            edited = clean_dialogue(call_llm(edit_prompt), cards)
+            if [l["who"] for l in edited["lines"]] == [l["who"] for l in draft["lines"]]:
+                for a, b in zip(edited["lines"], draft["lines"]):
+                    a["card"] = b["card"]
+                edited["telegram_caption"] = edited["telegram_caption"] or draft["telegram_caption"]
+                print("Editor pass applied.")
+                return edited
+        except Exception as exc:  # noqa: BLE001
+            print(f"Editor pass skipped: {exc}")
+    return draft
+
+
+
+def build_full_cards(d: dict) -> dict[str, tuple[str, list[str]]]:
+    """Build granular board cards covering ALL information of the drug."""
+    rp = d.get("ras_panchak", {}) or {}
+    yog = d.get("visesh_yog") or d.get("vis_yog") or []
+    cards: dict[str, tuple[str, list[str]]] = {}
+
+    intro = []
+    if d.get("hindi_naam"):
+        intro.append(f"हिंदी नाम: {d['hindi_naam']}")
+    if d.get("synonyms"):
+        intro.append(f"पर्याय: {_join(d['synonyms'][:5])}")
+    if d.get("projyang"):
+        intro.append(f"प्रयोज्यांग: {_join(d['projyang'])}")
+    if intro:
+        cards["intro"] = ("परिचय", intro)
+
+    if d.get("identification"):
+        cards["pehchan"] = ("पहचान", [str(d["identification"])[:110]])
+
+    pk = []
+    for label, key in (("रस", "ras"), ("गुण", "guna"), ("वीर्य", "virya"), ("विपाक", "vipak")):
+        if rp.get(key):
+            pk.append(f"{label}: {_join(rp[key])}")
+    if pk:
+        cards["panchak"] = ("रस पंचक", pk)
+
+    karma = [str(k) for k in (d.get("karma") or []) if str(k).strip()]
+    for i in range(0, len(karma), 4):
+        part = (i // 4) + 1
+        key = "karma" if part == 1 else f"karma_{part}"
+        title = "कर्म" if part == 1 else f"कर्म ({part})"
+        cards[key] = (title, karma[i: i + 4])
+
+    prayog = [str(p) for p in (d.get("aamik_prayog") or []) if str(p).strip()]
+    for i in range(0, len(prayog), 3):
+        part = (i // 3) + 1
+        key = "prayog" if part == 1 else f"prayog_{part}"
+        title = "आमयिक प्रयोग" if part == 1 else f"आमयिक प्रयोग ({part})"
+        cards[key] = (title, prayog[i: i + 3])
+
+    yogs = [str(y) for y in yog if str(y).strip()]
+    for i in range(0, len(yogs), 4):
+        part = (i // 4) + 1
+        key = "yog" if part == 1 else f"yog_{part}"
+        title = "विशेष योग" if part == 1 else f"विशेष योग ({part})"
+        cards[key] = (title, yogs[i: i + 4])
+
+    return cards
+
+
+def _clean_sentence_length(text: str, max_words: int = 18) -> str:
+    """Split overly long sentences at commas or word boundaries so TTS & validate_line stay happy."""
+    out = []
+    for sent in re.split(r"(?<=[।?!])\s*", text):
+        sent = sent.strip()
+        if not sent:
+            continue
+        words = sent.split()
+        if len(words) <= max_words:
+            out.append(sent)
+        else:
+            for i in range(0, len(words), max_words):
+                chunk = " ".join(words[i: i + max_words]).strip(" ,")
+                if chunk and chunk[-1] not in "।?!":
+                    chunk += "।"
+                out.append(chunk)
+    return " ".join(out)
+
+
+def clean_full_dialogue(data: dict, cards: dict) -> dict:
+    """Validation for multi-minute full videos (no line/word upper cap)."""
+    lines = data.get("lines")
+    if not isinstance(lines, list) or len(lines) < 6:
+        raise ValueError("'lines' must have at least 6 dialogue lines for full video")
+    out = []
+    for i, ln in enumerate(lines):
+        who = str(ln.get("who", "")).strip().lower()
+        if who not in ALLOWED_WHO:
+            raise ValueError(f"line {i + 1}: 'who' must be one of vaid, chhatra, chhatra2, chhatri")
+        text = _clean_sentence_length(normalize_for_tts(str(ln.get("text", ""))), max_words=18)
+        if len(text.split()) < 2:
+            continue
+        validate_line(text)
+        card = str(ln.get("card", "")).strip().lower()
+        out.append({"who": who, "text": text, "card": card if card in cards else ""})
+    if len(out) < 6:
+        raise ValueError("too few valid lines after cleanup")
+    if not any(l["who"] == "vaid" for l in out):
+        raise ValueError("need vaid lines")
+    hook = normalize_for_tts(str(data.get("hook_text", ""))) or out[0]["text"]
+    if re.search(r"[A-Za-z]", hook) or len(hook.split()) > 12:
+        hook = out[0]["text"]
+    return {"lines": out, "hook_text": hook, "telegram_caption": str(data.get("telegram_caption", "")).strip()}
+
+
+def build_full_prompt(drug: dict, cards: dict, avoid_hooks: list[str]) -> str:
+    facts = {k: v for k, v in drug.items() if k not in ("botanical_name", "family")}
+    card_keys = ", ".join(cards.keys())
+    return f"""
+DRUG DATA (the ONLY facts you may use, from an Ayurveda Dravyaguna textbook):
+{json.dumps(facts, ensure_ascii=False, indent=1)}
+
+Spoken name of the drug in Devanagari: {spoken_name(drug)}
+Available board card keys (use these in "card"): {card_keys}
+
+Task: write a COMPLETE, IN-DEPTH classroom teaching session (no time limit — 14 to 26 lines) covering EVERY SINGLE fact in the drug data above.
+Speakers: "chhatra" (boy 1), "chhatra2" (boy 2, green shirt), "chhatri" (girl), "vaid" (senior teacher).
+
+STRUCTURE:
+1. chhatra: engaging hook question about this drug (card: intro).
+2. vaid: Hindi name, all key synonyms (पर्याय) and useful part (प्रयोज्यांग) (card: intro).
+3. vaid: identification (पहचान) if present in data (card: pehchan).
+4. vaid: complete Ras Panchak — रस, गुण, वीर्य, विपाक (card: panchak).
+5. chhatra2: curious question about its Karma (actions), followed by vaid explaining ALL Karma items clearly (cards: karma / karma_2).
+6. chhatra/chhatri: question about clinical uses (आमयिक प्रयोग), followed by vaid explaining ALL Aamik Prayog items (cards: prayog / prayog_2).
+7. vaid: ALL Visesh Yog (विशेष योग) formulations in the data (cards: yog / yog_2).
+8. vaid: catchy memory trick / recap at the end. (Do NOT mention YouTube or app — that CTA is added automatically at the end.)
+
+LANGUAGE RULES:
+- Pure spoken Hindi in Devanagari ONLY. No Roman letters, no digits, no emojis, no quotes, no brackets.
+- Short spoken sentences (<= 16 words per sentence) ending with । or ?.
+- Say "ग्रंथों में" or "द्रव्यगुण के अनुसार". Never say it cures/treats; say "उपयोगी माना गया है".
+{"- Hooks already used, do not repeat: " + " | ".join(avoid_hooks[-6:]) if avoid_hooks else ""}
+
+Return strictly valid JSON:
+{{
+  "hook_text": "punchy title/hook in Devanagari (max 10 words)",
+  "lines": [{{"who": "chhatra", "text": "...", "card": "intro"}}, ...],
+  "telegram_caption": "2-line Hindi summary of this complete video"
+}}
+"""
+
+
+def template_full_dialogue(drug: dict, cards: dict) -> dict:
+    """Complete facts-only fallback for the full Dravya video."""
+    name = spoken_name(drug)
+    rp = drug.get("ras_panchak", {}) or {}
+    lines = []
+
+    def add(who, text, card=""):
+        text = re.sub(r"\([^)]*[A-Za-z][^)]*\)", "", str(text or ""))
+        text = re.sub(r"[A-Za-z]+", "", text)
+        text = _clean_sentence_length(normalize_for_tts(text), max_words=18)
+        try:
+            validate_line(text)
+        except ValueError:
+            return
+        lines.append({"who": who, "text": text, "card": card if card in cards else ""})
+
+    add("chhatra", f"गुरुजी, आज {name} के बारे में पूरी और विस्तृत जानकारी समझाइए।", "intro")
+    syn = [x for x in drug.get("synonyms", []) if x.strip() and x.strip() not in name]
+    proj = _join(drug.get("projyang", []))
+    intro_msg = f"बहुत बढ़िया, आज हम {name} का पूरा द्रव्यगुण अध्ययन करेंगे।"
+    if syn:
+        intro_msg += f" इसके प्रमुख पर्याय हैं, {_join(syn[:5])}।"
+    if proj:
+        intro_msg += f" इसका प्रयोज्यांग है, {proj}।"
+    add("vaid", intro_msg, "intro")
+
+    if drug.get("identification"):
+        add("vaid", f"इसकी पहचान सुनिए, {drug['identification']}।", "pehchan")
+
+    pk = [f"रस {_join(rp['ras'])}" if rp.get("ras") else "", f"गुण {_join(rp['guna'])}" if rp.get("guna") else "",
+          f"वीर्य {_join(rp['virya'])}" if rp.get("virya") else "", f"विपाक {_join(rp['vipak'])}" if rp.get("vipak") else ""]
+    pk = [x for x in pk if x]
+    if pk:
+        add("chhatri", "गुरुजी, इसका रस पंचक क्या होता है?", "panchak")
+        add("vaid", "इसका रस पंचक है, " + ", ".join(pk) + "।", "panchak")
+
+    karma = [str(k) for k in (drug.get("karma") or []) if str(k).strip()]
+    if karma:
+        add("chhatra2", "और इसके मुख्य कर्म क्या बताए गए हैं?", "karma")
+        for i in range(0, len(karma), 4):
+            ckey = "karma" if i == 0 else f"karma_{(i // 4) + 1}"
+            add("vaid", "इसके प्रमुख कर्म हैं, " + _join(karma[i: i + 4]) + "।", ckey)
+
+    prayog = [str(x) for x in (drug.get("aamik_prayog") or []) if str(x).strip()]
+    if prayog:
+        add("chhatri", "द्रव्यगुण के अनुसार इसके आमयिक प्रयोग कौन-कौन से हैं?", "prayog")
+        for i in range(0, len(prayog), 3):
+            ckey = "prayog" if i == 0 else f"prayog_{(i // 3) + 1}"
+            add("vaid", "ग्रंथों के अनुसार यह " + _join(prayog[i: i + 3]) + " में उपयोगी माना गया है।", ckey)
+
+    yogs = [str(y) for y in (drug.get("visesh_yog") or drug.get("vis_yog") or []) if str(y).strip()]
+    if yogs:
+        add("chhatra2", "गुरुजी, इसके प्रमुख विशेष योग भी बताइए।", "yog")
+        for i in range(0, len(yogs), 4):
+            ckey = "yog" if i == 0 else f"yog_{(i // 4) + 1}"
+            add("vaid", "इसके प्रमुख विशेष योग हैं, " + _join(yogs[i: i + 4]) + "।", ckey)
+
+    add("vaid", f"इस प्रकार {name} का रस पंचक, कर्म, प्रयोग और विशेष योग परीक्षा के लिए अत्यंत महत्वपूर्ण हैं।", "intro")
+    return {"lines": lines, "hook_text": f"{name} की संपूर्ण जानकारी", "telegram_caption": f"🌿 {name} — संपूर्ण परिचय, रस पंचक, कर्म, प्रयोग व विशेष योग।"}
+
+
+def get_full_dialogue(drug: dict, cards: dict, history: dict) -> dict:
+    if OFFLINE_DEMO:
+        return template_full_dialogue(drug, cards)
+    prompt = build_full_prompt(drug, cards, history.get("recent_hooks", []))
+    feedback, draft = "", None
+    for attempt in range(1, 4):
+        try:
+            draft = clean_full_dialogue(call_llm(prompt + feedback), cards)
+            break
+        except ValueError as exc:
+            print(f"Full drug draft {attempt} rejected: {exc}")
+            feedback = f"\n\nPrevious answer rejected: {exc}. Fix and return full JSON."
+        except RuntimeError as exc:
+            print(f"LLM unavailable: {exc}")
+            break
+        except Exception as exc:  # noqa: BLE001
+            print(f"Full drug draft {attempt} error: {exc}")
+            time.sleep(3)
+    if draft is None:
+        print("Using full drug template script.")
+        return template_full_dialogue(drug, cards)
+    return draft
+
+
+# ---------------------------------------------------------------------------
+# 3. AI assets (generated once, cached in the repo)
+# ---------------------------------------------------------------------------
+def _valid_image(path: Path) -> bool:
+    try:
+        with Image.open(path) as im:
+            im.verify()
+        return path.stat().st_size > 5000
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def generate_image_cloudflare(prompt: str, out_path: Path) -> bool:
+    if not (CF_ACCOUNT_ID and CF_API_TOKEN):
+        return False
+    url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    resp = requests.post(url, headers={"Authorization": f"Bearer {CF_API_TOKEN}"}, json={"prompt": prompt[:2000], "steps": 6}, timeout=120)
+    if resp.status_code != 200:
+        print(f"Cloudflare AI HTTP {resp.status_code}: {resp.text[:200]}")
+        return False
+    if "application/json" in resp.headers.get("Content-Type", ""):
+        b64 = resp.json().get("result", {}).get("image")
+        if not b64:
+            return False
+        out_path.write_bytes(base64.b64decode(b64))
+    else:
+        out_path.write_bytes(resp.content)
+    return _valid_image(out_path)
+
+
+def generate_image_pollinations(prompt: str, out_path: Path, seed: int, w: int, h: int) -> bool:
+    enc = urllib.parse.quote(prompt)
+    if POLLINATIONS_API_KEY:
+        url = f"https://gen.pollinations.ai/image/{enc}?model=flux&width={w}&height={h}&seed={seed}"
+        headers = {"Authorization": f"Bearer {POLLINATIONS_API_KEY}"}
+    else:
+        url = f"https://image.pollinations.ai/prompt/{enc}?width={w}&height={h}&seed={seed}&nologo=true"
+        headers = {}
+    resp = requests.get(url, headers=headers, timeout=120)
+    if resp.status_code != 200:
+        print(f"Pollinations HTTP {resp.status_code}: {resp.text[:160]}")
+        return False
+    out_path.write_bytes(resp.content)
+    return _valid_image(out_path)
+
+
+def ai_image(prompt: str, out_path: Path, seed: int, w: int, h: int) -> bool:
+    """Try Cloudflare FLUX, then Pollinations. Returns True and leaves the file at out_path on success."""
+    tmp = out_path.with_suffix(".tmp.png")
+    for name, fn in (("Cloudflare", lambda: generate_image_cloudflare(prompt, tmp)),
+                     ("Pollinations", lambda: generate_image_pollinations(prompt, tmp, seed, w, h))):
+        try:
+            if fn():
+                tmp.replace(out_path)
+                print(f"AI image saved: {out_path.relative_to(ROOT)} ({name})")
+                return True
+        except Exception as exc:  # noqa: BLE001
+            print(f"{name} image error: {exc}")
+    tmp.unlink(missing_ok=True)
+    return False
+
+
+def get_background(variant: int = 0) -> Image.Image:
+    """Pick today's background from the rotation (see animator.LOOKS); fall back if a file is missing."""
+    order = [animator.background_name_for(variant), "gurukul_warm.png", "gurukul_evening.png", "gurukul.png", "simple_warm.png"]
+    for name in order:
+        path = BG_DIR / name
+        if path.exists() and _valid_image(path):
+            print(f"Background: {name}")
+            return Image.open(path).convert("RGB")
+    path = BG_DIR / "gurukul.png"
+    if not OFFLINE_DEMO:
+        prompt = ("Flat 2D cartoon illustration, interior of a traditional Indian Ayurveda gurukul classroom, warm golden sunlight "
+                  "through an arched window, wooden shelves with herb jars, hanging marigold garlands, terracotta floor, cozy, "
+                  "colourful, EMPTY room with no people, no text, no letters, vertical 9:16 composition")
+        if ai_image(prompt, path, 11, 720, 1280):
+            return Image.open(path).convert("RGB")
+    print("Using the built-in gurukul background.")
+    if hasattr(V, "make_fallback_bg"):
+        return V.make_fallback_bg()
+    return V.procedural_background() if hasattr(V, "procedural_background") else V.make_fallback_bg()
+
+
+def get_herb(idx: int, drug: dict) -> Image.Image:
+    hi, lat = split_name(drug["dravya_naam"])
+    path = HERB_DIR / f"{idx:03d}_{slugify(lat or hi)}.png"
+    if path.exists() and _valid_image(path):
+        return Image.open(path).convert("RGB")
+    if not OFFLINE_DEMO:
+        prompt = (f"Beautiful flat 2D vector illustration of the Ayurvedic medicinal plant {drug.get('botanical_name', '')} "
+                  f"({lat}), showing its leaves, flowers and the useful part, on a warm cream parchment background, clean outlines, "
+                  f"rich natural colours, the plant centered and small with wide empty margins around it, no text, no letters")
+        if ai_image(prompt, path, 100 + idx, 1024, 768):
+            return Image.open(path).convert("RGB")
+    print("Using the built-in herb badge.")
+    return V.procedural_herb(hi, idx)
+
+
+def get_app_images() -> list[Image.Image]:
+    if not APP_ASSETS_DIR.exists():
+        return []
+    files = sorted(p for p in APP_ASSETS_DIR.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
+    return [Image.open(p).convert("RGB") for p in files]
+
+
+# ---------------------------------------------------------------------------
+# 4. Voice (one file per line), timeline, lip-sync envelope
+# ---------------------------------------------------------------------------
+def probe_duration(path: Path) -> float:
+    res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1",
+                          str(path)], capture_output=True, text=True, check=True)
+    return float(res.stdout.strip())
+
+
+def decode_pcm(path: Path) -> np.ndarray:
+    res = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-f", "s16le", "-ac", "1", "-ar", str(SR), "-"],
+                         capture_output=True, check=True)
+    return np.frombuffer(res.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+async def _speak(text: str, path: Path, voice: str, rate: str, pitch: str) -> None:
+    import edge_tts
+    await edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(str(path))
+
+
+def fake_speech(text: str, who: str) -> np.ndarray:
+    """Dev-only voice: syllable-like bursts so the lip-sync can be tested offline."""
+    n_syll = max(3, len(text.replace(" ", "")) // 2)
+    dur_s = 0.17
+    out = []
+    rnd = np.random.default_rng(len(text))
+    base = {"vaid": 140, "chhatra": 210, "chhatra2": 185, "chhatri": 250}[who]
+    for _ in range(n_syll):
+        t = np.arange(int(SR * dur_s)) / SR
+        env = np.sin(np.pi * t / dur_s) ** 2 * rnd.uniform(0.35, 0.9)
+        out.append(0.5 * env * np.sin(2 * np.pi * base * rnd.uniform(0.9, 1.2) * t))
+        if rnd.random() < 0.15:
+            out.append(np.zeros(int(SR * 0.12)))
+    return np.concatenate(out).astype(np.float32)
+
+
+def _gtts_fallback(text: str, who: str, path: Path, rate_val: int) -> np.ndarray:
+    from gtts import gTTS
+    raw_mp3 = path.with_suffix(".gtts.mp3")
+    gTTS(text=text, lang="hi").save(str(raw_mp3))
+    # Subtle per-speaker pitch & tempo shift via ffmpeg so characters remain distinct
+    pitch_mul = {"vaid": 0.94, "chhatra": 1.12, "chhatra2": 1.05, "chhatri": 1.18}.get(who, 1.0)
+    tempo = max(0.8, min(1.5, (1.0 + rate_val / 100.0) / pitch_mul))
+    af = f"asetrate={SR}*{pitch_mul:.3f},aresample={SR},atempo={tempo:.3f}"
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp3), "-af", af, str(path)],
+        check=True,
+    )
+    raw_mp3.unlink(missing_ok=True)
+    return decode_pcm(path)
+
+
+def speak_line(text: str, who: str, path: Path, rate_bump: int = 0) -> np.ndarray:
+    if OFFLINE_DEMO:
+        return fake_speech(text, who)
+    import asyncio
+    voice, rate, pitch = VOICES[who]
+    m = re.match(r"^([+-]?\d+)%$", rate)
+    rate_val = (int(m.group(1)) if m else 0) + rate_bump
+    attempts = [(voice, f"{rate_val:+d}%", pitch), (voice, f"{rate_val:+d}%", pitch), (voice, "+0%", "+0Hz")]
+    for retry, (v, r, p) in enumerate(attempts, 1):
+        try:
+            asyncio.run(_speak(text, path, v, r, p))
+            if path.exists() and path.stat().st_size > 1000:
+                return decode_pcm(path)
+        except Exception as exc:  # noqa: BLE001
+            print(f"edge-tts error (try {retry}): {exc}")
+            time.sleep(2 * retry)
+    print(f"edge-tts unavailable for '{who}', falling back to gTTS...")
+    try:
+        return _gtts_fallback(text, who, path, rate_val)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"Both edge-tts and gTTS failed: {exc}") from exc
+
+
+def build_audio(lines: list[dict], rate_bump: int = 0):
+    """Speak every line, place them on a timeline, return (wav path, LineT list, duration, per-frame envelope)."""
+    segs = [speak_line(l["text"], l["who"], WORK_DIR / f"line_{i}.mp3", rate_bump) for i, l in enumerate(lines)]
+    timeline, chunks = [], []
+    total = int(SR * LEAD_IN)
+    chunks.append(np.zeros(total, dtype=np.float32))
+    for i, (l, seg) in enumerate(zip(lines, segs)):
+        start = total / SR
+        chunks.append(seg)
+        total += len(seg)
+        end = total / SR
+        timeline.append((l, start, end))
+        gap = np.zeros(int(SR * (TAIL if i == len(lines) - 1 else GAP)), dtype=np.float32)
+        chunks.append(gap)
+        total += len(gap)
+    audio = np.concatenate(chunks)
+    peak = float(np.abs(audio).max()) or 1.0
+    audio = audio / peak * 0.92
+    duration = len(audio) / SR
+    # per-frame loudness for the mouth. Normalised to the loud syllables of the whole reel.
+    win = SR // animator.FPS
+    n = int(math.ceil(duration * animator.FPS))
+    rms = np.array([np.sqrt(np.mean(audio[i * win: (i + 1) * win] ** 2)) if i * win < len(audio) else 0.0 for i in range(n)])
+    speech = rms[rms > 0.02]
+    ref = float(np.percentile(speech, 90)) if len(speech) else 1.0
+    env = np.clip(rms / max(ref, 1e-4), 0, 1)
+    env = np.convolve(env, np.array([0.25, 0.5, 0.25]), mode="same")
+    return audio, timeline, duration, env
+
+
+def write_wav(path: Path, audio: np.ndarray) -> None:
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+
+
+def sfx_plan(timeline):
+    ev = [(0.05, "whoosh", 0.45), (0.35, "ding", 0.4)]
+    last_card = None
+    for i, (l, start, _end) in enumerate(timeline):
+        c = l.get("card") or ""
+        if i == len(timeline) - 1:
+            ev.append((start - 0.1, "chime", 0.5))
+        elif c and c != last_card and i > 0:
+            ev.append((start - 0.05, "swipe", 0.35))
+            ev.append((start + 0.25, "pop", 0.25))
+        if c:
+            last_card = c
+        if l["who"] in ("chhatri", "chhatra2") and i > 0:
+            ev.append((start + 0.02, "sparkle", 0.25))
+    return ev
+
+
+FUNCTION_WORDS = {"में", "को", "से", "के", "की", "का", "ने", "पर", "है", "हैं", "हो", "भी", "ही", "तो", "या"}
+
+
+def split_into_phrases(text: str, max_words: int = 4) -> list[str]:
+    phrases = []
+    for part in re.split(r"(?<=[।?!,])\s+", text):
+        words = part.strip(" ।?!,").split()
+        if not words:
+            continue
+        k = math.ceil(len(words) / max_words)
+        size = math.ceil(len(words) / k)
+        chunks = [words[i: i + size] for i in range(0, len(words), size)]
+        for a, b in zip(chunks, chunks[1:]):
+            while len(b) > 1 and b[0] in FUNCTION_WORDS:
+                a.append(b.pop(0))
+        phrases.extend(" ".join(c) for c in chunks if c)
+    return phrases
+
+
+def plan_phrases(text: str, start: float, end: float) -> list[tuple[float, float, str]]:
+    phrases = split_into_phrases(text)
+    if not phrases:
+        return []
+    end = max(end - 0.03, start + 0.3)
+    weights = [max(len(p.replace(" ", "")), 1) for p in phrases]
+    total, t, plan = sum(weights), start, []
+    for p, w in zip(phrases, weights):
+        span = (end - start) * w / total
+        plan.append((t, t + span, p))
+        t += span
+    return plan
+
+
+# ---------------------------------------------------------------------------
+# 5. Telegram
+# ---------------------------------------------------------------------------
+def send_message(text: str) -> None:
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
+        return
+    try:
+        requests.post(f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+                      json={"chat_id": TELEGRAM_CHAT_ID, "text": text[:4000]}, timeout=30)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Telegram message failed: {exc}")
+
+
+def send_to_telegram(video_path: Path, caption: str) -> None:
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
+        raise RuntimeError("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.")
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo"
+    with open(video_path, "rb") as vf:
+        resp = requests.post(url, data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024], "supports_streaming": True,
+                                        "width": V.W, "height": V.H}, files={"video": vf}, timeout=300)
+    resp.raise_for_status()
+    print("Sent video to Telegram successfully!")
+
+
+# ---------------------------------------------------------------------------
+# 6. Main – supports both Dravya (drug) and Vyadhi (disease) reels
+# ---------------------------------------------------------------------------
+def ensure_characters() -> None:
+    if not (CHAR_DIR / "vaid_head.png").exists():
+        print("Character sprites missing, generating them...")
+        build_characters(CHAR_DIR)
+
+
+def decide_reel_type(history: dict) -> str:
+    """Daily alternation: drug -> vyadhi -> drug -> ...
+
+    Only automatic runs (mode "next") count, so a reel you ask for by name on Telegram
+    never disturbs the alternate order of the daily 4 PM reel.
+    """
+    forced = os.getenv("REEL_TYPE", "").strip().lower()
+    if forced in ("drug", "dravya", "vyadhi", "disease"):
+        return "vyadhi" if forced in ("vyadhi", "disease") else "drug"
+
+    autos = [m for m in (history.get("made") or []) if m.get("mode") == "next"]
+    if not autos:
+        return "drug"
+    return "vyadhi" if autos[-1].get("type") == "drug" else "drug"
+
+
+def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
+    """Returns (reel_type, mode, payload).
+    reel_type: drug | vyadhi
+    mode: next | named | invalid
+    """
+    t = (text or "").strip()
+    low = t.lower()
+
+    if low.startswith("/vyadhi") or low.startswith("/disease") or low.startswith("/व्याधि"):
+        q = t.split(maxsplit=1)[1] if " " in t else ""
+        if not q or q.lower() in ("next", "/next"):
+            return "vyadhi", "next", None
+        idx = VY.find_vyadhi(vyadhis, q)
+        return ("vyadhi", "named", idx) if idx is not None else ("vyadhi", "invalid", q)
+
+    if low.startswith("/drug") or low.startswith("/dravya") or low.startswith("/द्रव्य"):
+        q = t.split(maxsplit=1)[1] if " " in t else ""
+        if not q or q.lower() in ("next", "/next"):
+            return "drug", "next", None
+        idx = find_drug(drugs, q)
+        return ("drug", "named", idx) if idx is not None else ("drug", "invalid", q)
+
+    if low.startswith("/next") or not t:
+        return decide_reel_type(history), "next", None
+
+    if t.startswith("/"):
+        return "drug", "invalid", t
+
+    idx = find_drug(drugs, t)
+    if idx is not None:
+        return "drug", "named", idx
+    idx = VY.find_vyadhi(vyadhis, t)
+    if idx is not None:
+        return "vyadhi", "named", idx
+    return "drug", "invalid", t
+
+
+def get_vyadhi_dialogue(v: dict, cards: dict, history: dict) -> dict:
+    if OFFLINE_DEMO:
+        return VY.template_vyadhi_dialogue(v, cards)
+    prompt = VY.build_vyadhi_prompt(v, cards, history.get("recent_hooks", []))
+    feedback, draft = "", None
+    for attempt in range(1, 4):
+        try:
+            raw = call_llm(prompt + feedback, system=VY.VYADHI_SYSTEM)
+            lines = raw.get("lines") or []
+            if len(lines) < 4:
+                raise ValueError("too few lines")
+            for ln in lines:
+                ln["text"] = normalize_for_tts(ln.get("text", ""))
+                validate_line(ln["text"])
+            raw["hook_text"] = normalize_for_tts(raw.get("hook_text") or lines[0]["text"])
+            raw["telegram_caption"] = normalize_for_tts(raw.get("telegram_caption") or "")
+            draft = raw
+            break
+        except ValueError as exc:
+            print(f"Vyadhi draft {attempt} rejected: {exc}")
+            feedback = f"\n\nPrevious answer rejected: {exc}. Fix and return full JSON."
+        except Exception as exc:  # noqa: BLE001
+            print(f"Vyadhi draft {attempt} error: {exc}")
+            time.sleep(2)
+    if draft is None:
+        print("Using vyadhi template script.")
+        return VY.template_vyadhi_dialogue(v, cards)
+    return draft
+
+
+def get_vyadhi_full_dialogue(v: dict, cards: dict, history: dict) -> dict:
+    if OFFLINE_DEMO:
+        return clean_full_dialogue(VY.template_vyadhi_full_dialogue(v, cards), cards)
+    prompt = VY.build_vyadhi_full_prompt(v, cards, history.get("recent_hooks", []))
+    feedback, draft = "", None
+    for attempt in range(1, 4):
+        try:
+            raw = call_llm(prompt + feedback, system=VY.VYADHI_SYSTEM)
+            draft = clean_full_dialogue(raw, cards)
+            break
+        except ValueError as exc:
+            print(f"Vyadhi full draft {attempt} rejected: {exc}")
+            feedback = f"\n\nPrevious answer rejected: {exc}. Fix and return full JSON."
+        except Exception as exc:  # noqa: BLE001
+            print(f"Vyadhi full draft {attempt} error: {exc}")
+            time.sleep(2)
+    if draft is None:
+        print("Using vyadhi full template script.")
+        return clean_full_dialogue(VY.template_vyadhi_full_dialogue(v, cards), cards)
+    return draft
+
+
+def _ensure_telegram_size(video_path: Path, max_mb: float = 48.0) -> None:
+    """Re-encode at higher CRF if a very long full video exceeds Telegram's 50 MB bot limit."""
+    limit = int(max_mb * 1024 * 1024)
+    if not video_path.exists() or video_path.stat().st_size <= limit:
+        return
+    tmp = video_path.with_suffix(".compressed.mp4")
+    print(f"Compressing {video_path.name} ({video_path.stat().st_size / 1e6:.1f} MB) for Telegram...")
+    subprocess.run([
+        "ffmpeg", "-y", "-loglevel", "error", "-i", str(video_path),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(tmp),
+    ], check=True)
+    tmp.replace(video_path)
+    print(f"Compressed size: {video_path.stat().st_size / 1e6:.1f} MB")
+
+
+def _render_variant(
+    *,
+    kind: str,  # "highlight" | "full"
+    reel_type: str,
+    topic_key: str,
+    topic_name: str,
+    title_hi: str,
+    title_sub: str,
+    title_family: str,
+    cards: dict,
+    dialogue: dict,
+    cta_text: str,
+    board_pic: Image.Image,
+    app_imgs: list[Image.Image],
+    variant: int,
+) -> tuple[Path, float]:
+    is_highlight = (kind == "highlight")
+    print(f"\n--- Rendering {kind.upper()} ({reel_type}: {topic_name}) ---")
+    for l in dialogue["lines"]:
+        print(f"  {l['who']:8s} [{l.get('card') or '-':10s}] {l['text']}")
+
+    lines = list(dialogue["lines"]) + [{"who": "vaid", "text": cta_text, "card": "cta"}]
+    save_json(WORK_DIR / f"script_{kind}.json", {
+        "type": reel_type,
+        "kind": kind,
+        "topic": topic_name,
+        "lines": lines,
+        "hook_text": dialogue["hook_text"],
+    })
+
+    audio, timeline, duration, env = build_audio(lines, rate_bump=6 if is_highlight else 0)
+    if is_highlight and duration > MAX_REEL_SECONDS:
+        print(f"Highlight is {duration:.1f}s, speaking a bit faster...")
+        audio, timeline, duration, env = build_audio(lines, rate_bump=14)
+    bgm_name = audiomix.pick_bgm("yog" if reel_type == "drug" else "gyan", seed=variant)
+    mixed = audiomix.mix_reel(
+        audio, SR, bgm=bgm_name, sfx_events=sfx_plan(timeline),
+        speech_env=env, env_fps=animator.FPS, seed=variant,
+    )
+    wav_path = WORK_DIR / f"voice_{kind}.wav"
+    write_wav(wav_path, mixed)
+    print(f"Audio ready ({kind}, bgm={bgm_name}): {duration:.1f}s")
+
+    line_objs = [
+        animator.LineT(
+            who=l["who"], start=start, end=end,
+            card=l.get("card", ""), phrases=plan_phrases(l["text"], start, end),
+        )
+        for (l, start, end) in timeline
+    ]
+
+    card_imgs = {k: V.make_card(title, rows) for k, (title, rows) in cards.items()}
+    if "intro" not in card_imgs:
+        card_imgs["intro"] = V.make_card("आज का पाठ", [title_hi])
+
+    if is_highlight:
+        cta_card = V.make_card("YouTube & आयुर्वेद ऐप", ["पूरा वीडियो देखें", "YouTube चैनल व ऐप पर"])
+    else:
+        cta_card = V.make_card("YouTube & आयुर्वेद ऐप", ["संपूर्ण जानकारी व नोट्स", "YouTube चैनल सब्सक्राइब करें", "प्ले स्टोर से ऐप डाउनलोड करें"])
+
+    brand = "YouTube & आयुर्वेद ऐप  |  व्याधि" if reel_type == "vyadhi" else "YouTube & आयुर्वेद ऐप  |  द्रव्यगुण"
+    scene = animator.Scene(
+        lines=line_objs, envelope=env, duration=duration, variant=variant,
+        background=get_background(variant), herb=board_pic,
+        title_layer=V.make_title(re.sub(r"\s*-\s*", " - ", title_hi), title_sub, title_family),
+        hook_layer=V.make_hook_banner(dialogue["hook_text"]), cards=card_imgs,
+        cta_images=app_imgs or [board_pic], cta_card=cta_card, cta_start=timeline[-1][1],
+        brand=brand,
+    )
+
+    out_video = WORK_DIR / f"reel_{topic_key}_{kind}.mp4"
+    t0 = time.time()
+    animator.render_video(scene, wav_path, out_video, crf=20 if is_highlight else 24)
+    if not is_highlight:
+        _ensure_telegram_size(out_video)
+    print(f"Video ready: {out_video.name} ({duration:.1f}s, rendered in {time.time() - t0:.0f}s)")
+    return out_video, duration
+
+
+def _build_caption(reel_type: str, kind: str, title_hi: str, tg_summary: str) -> str:
+    icon = "🩺" if reel_type == "vyadhi" else "🌿"
+    tag = "#आयुर्वेद #व्याधि #Ayurveda" if reel_type == "vyadhi" else "#आयुर्वेद #द्रव्यगुण #Ayurveda"
+    badge = "🔥 HIGHLIGHT" if kind == "highlight" else "🎬 FULL VIDEO (Complete Info)"
+    yt_line = f"📺 YouTube: {YOUTUBE_CHANNEL_URL}\n" if YOUTUBE_CHANNEL_URL else "📺 हमारे YouTube चैनल पर भी उपलब्ध!\n"
+    return (
+        f"{badge} | {icon} {title_hi}\n{tg_summary}\n\n"
+        f"{yt_line}"
+        f"📲 ऐप: {PLAY_STORE_URL}\n\n{tag}\n"
+        f"ℹ️ शैक्षिक जानकारी, चिकित्सकीय सलाह नहीं।"
+    )
+
+
+def main() -> None:
+    ensure_characters()
+    drugs = load_json(DRUGS_FILE)
+    vyadhis_raw = load_json(VYADHIS_FILE)
+    vyadhis = vyadhis_raw["chapters"] if isinstance(vyadhis_raw, dict) else vyadhis_raw
+
+    history = load_json(HISTORY_FILE) if HISTORY_FILE.exists() else {}
+    history.setdefault("next_drug_index", 0)
+    history.setdefault("next_vyadhi_index", 0)
+    history.setdefault("made", [])
+    history.setdefault("recent_hooks", [])
+
+    reel_type, mode, payload = parse_request(CUSTOM_TEXT, drugs, vyadhis, history)
+
+    if mode == "invalid":
+        print(f"Could not understand request: {payload}")
+        send_message(
+            f"⚠️ '{payload}' samajh nahi aaya.\n"
+            f"• Dravya: नाम भेजें या /drug अश्वगंधा\n"
+            f"• Vyadhi: /vyadhi श्वास या /vyadhi next\n"
+            f"• /next → automatic next (drug/vyadhi alternate)"
+        )
+        return
+
+    if reel_type == "vyadhi":
+        idx = int(history["next_vyadhi_index"]) % len(vyadhis) if mode == "next" else int(payload)
+        v = vyadhis[idx]
+        title_hi = VY.spoken_vyadhi_name(v)
+        title_sub = v.get("disease_name_english", "")
+        title_family = ""
+        herb_idx = 9000 + (idx % 50)
+        topic_name = title_hi
+        topic_key = f"vyadhi_{idx}"
+        board_pic = get_herb(herb_idx, {"dravya_naam": title_hi, "botanical_name": title_sub})
+        print(f"Vyadhi [{idx}]: {v.get('disease_name_hindi')}")
+    else:
+        idx = int(history["next_drug_index"]) % len(drugs) if mode == "next" else int(payload)
+        drug = drugs[idx]
+        title_hi, title_sub = split_name(drug["dravya_naam"])
+        title_family = drug.get("family", "")
+        herb_idx = idx
+        topic_name = title_hi
+        topic_key = f"drug_{idx}"
+        board_pic = get_herb(herb_idx, drug)
+        print(f"Drug [{idx}]: {drug['dravya_naam']}")
+
+    app_imgs = get_app_images()
+    variant = len(history["made"])
+    print(f"Look #{variant % len(animator.LOOKS)} ({animator.look_for(variant)['bg']})")
+
+    kinds = ["highlight", "full"] if VIDEO_MODE == "both" else ([VIDEO_MODE] if VIDEO_MODE in ("highlight", "full") else ["highlight", "full"])
+    produced = []
+
+    for kind in kinds:
+        if reel_type == "vyadhi":
+            if kind == "highlight":
+                cards = VY.build_vyadhi_cards(v)
+                dialogue = get_vyadhi_dialogue(v, cards, history)
+                cta = CTA_TEXT_VYADHI_HIGHLIGHT
+            else:
+                cards = VY.build_vyadhi_full_cards(v)
+                dialogue = get_vyadhi_full_dialogue(v, cards, history)
+                cta = CTA_TEXT_VYADHI_FULL
+        else:
+            if kind == "highlight":
+                cards = build_cards(drug)
+                dialogue = get_dialogue(drug, cards, history)
+                cta = CTA_TEXT_DRUG_HIGHLIGHT
+            else:
+                cards = build_full_cards(drug)
+                dialogue = get_full_dialogue(drug, cards, history)
+                cta = CTA_TEXT_DRUG_FULL
+
+        out_video, duration = _render_variant(
+            kind=kind, reel_type=reel_type, topic_key=topic_key, topic_name=topic_name,
+            title_hi=title_hi, title_sub=title_sub, title_family=title_family,
+            cards=cards, dialogue=dialogue, cta_text=cta,
+            board_pic=board_pic, app_imgs=app_imgs, variant=variant,
+        )
+        produced.append((kind, out_video, dialogue))
+
+    if SKIP_DELIVERY:
+        print("Dry run: skipping Telegram and history.")
+        return
+
+    for kind, out_video, dialogue in produced:
+        caption = _build_caption(reel_type, kind, title_hi, dialogue.get("telegram_caption", ""))
+        send_to_telegram(out_video, caption)
+
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+    entry = {"type": reel_type, "index": idx, "topic": topic_name, "mode": mode, "utc": stamp}
+    history["made"] = (history["made"] + [entry])[-80:]
+    first_hook = produced[0][2]["hook_text"]
+    history["recent_hooks"] = (history["recent_hooks"] + [first_hook])[-16:]
+    if mode == "next":
+        if reel_type == "vyadhi":
+            history["next_vyadhi_index"] = (idx + 1) % len(vyadhis)
+        else:
+            history["next_drug_index"] = (idx + 1) % len(drugs)
+    save_json(HISTORY_FILE, history)
+    print("Updated history.json.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:  # noqa: BLE001
+        print(f"FATAL: {exc}")
+        import traceback
+        traceback.print_exc()
+        try:
+            send_message(f"⚠️ Reel banate waqt error: {str(exc)[:300]}")
+        except Exception:
+            pass
+        raise
