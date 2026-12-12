@@ -1,6 +1,10 @@
 name: Ayurveda Dravya + Vyadhi Reels
 
 on:
+  schedule:
+    # Roz sirf 1 reel: 10:30 UTC = 04:00 PM IST.
+    # Type roz badalta hai: aaj dravya -> kal vyadhi -> parso dravya ...
+    - cron: '30 10 * * *'
   workflow_dispatch:
     inputs:
       custom_text:
@@ -50,7 +54,7 @@ jobs:
           CUSTOM_TEXT: ${{ inputs.custom_text }}
           YOUTUBE_CHANNEL_URL: ${{ secrets.YOUTUBE_CHANNEL_URL }}
           VIDEO_MODE: "both"
-          GEMINI_MODEL: "gemini-2.5-flash"
+          GEMINI_MODEL: "gemini-3.5-flash-lite"
           OPENROUTER_MODEL: "openrouter/free"
         run: python main.py
 
