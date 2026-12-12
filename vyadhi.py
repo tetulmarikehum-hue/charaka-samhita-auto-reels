@@ -183,9 +183,10 @@ FACTS (use only these):
 Return JSON exactly:
 {{
   "hook_text": "punchy 5-8 word banner in Devanagari",
+  "bgm": "calm|warm|bright|mystic",
   "telegram_caption": "1-2 catchy Hindi lines for Telegram",
   "lines": [
-    {{"who": "chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "intro|nidan|lakshan|chikitsa|pathya|apathya|"}}
+    {{"who": "chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "intro|nidan|lakshan|chikitsa|pathya|apathya|", "tone": "hook|curious|excited|warm|calm|serious|warning"}}
   ]
 }}
 """.strip()
@@ -448,9 +449,10 @@ COMPLETE FACTS (cover all of these):
 Return strictly valid JSON:
 {{
   "hook_text": "punchy hook question in Devanagari (max 10 words)",
+  "bgm": "calm|warm|bright|mystic",
   "telegram_caption": "2-line Hindi summary of this complete video",
   "lines": [
-    {{"who": "chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "<card_key>"}}
+    {{"who": "chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "<card_key>", "tone": "hook|curious|excited|warm|calm|serious|warning"}}
   ]
 }}
 """.strip()

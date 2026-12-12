@@ -44,7 +44,7 @@ for _d in (WORK_DIR, BG_DIR, HERB_DIR):
 
 import vyadhi as VY
 
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
 EDIT_PASS = os.getenv("EDIT_PASS", "1") != "0"
 DRY_RUN = os.getenv("DRY_RUN", "") == "1"  # build the video, skip Telegram and history
@@ -65,11 +65,23 @@ VIDEO_MODE = os.getenv("VIDEO_MODE", "both").strip().lower()  # both | highlight
 
 # Edge TTS voices. Only two Hindi voices exist, so the boy student is the male voice with a higher pitch.
 VOICES = {
-    "vaid": (os.getenv("TTS_VOICE_VAID", "hi-IN-MadhurNeural"), os.getenv("TTS_RATE_VAID", "-3%"), "-2Hz"),
-    "chhatra": (os.getenv("TTS_VOICE_CHHATRA", "hi-IN-MadhurNeural"), "+8%", "+32Hz"),
-    "chhatra2": (os.getenv("TTS_VOICE_CHHATRA2", "hi-IN-MadhurNeural"), "+5%", "+18Hz"),
-    "chhatri": (os.getenv("TTS_VOICE_CHHATRI", "hi-IN-SwaraNeural"), "+6%", "+0Hz"),
+    "vaid": (os.getenv("TTS_VOICE_VAID", "hi-IN-MadhurNeural"), os.getenv("TTS_RATE_VAID", "-4%"), "-2Hz"),
+    "chhatra": (os.getenv("TTS_VOICE_CHHATRA", "hi-IN-MadhurNeural"), "+5%", "+14Hz"),
+    "chhatra2": (os.getenv("TTS_VOICE_CHHATRA2", "hi-IN-MadhurNeural"), "+3%", "+8Hz"),
+    "chhatri": (os.getenv("TTS_VOICE_CHHATRI", "hi-IN-SwaraNeural"), "+4%", "+2Hz"),
 }
+# AI Voice Director prosody offsets: (rate_delta_pct, pitch_delta_hz)
+TONE_PROSODY = {
+    "hook": (6, 6),
+    "curious": (4, 5),
+    "excited": (8, 8),
+    "warm": (-2, 0),
+    "calm": (-4, -2),
+    "serious": (-6, -4),
+    "warning": (-7, -5),
+}
+ALLOWED_TONES = set(TONE_PROSODY)
+ALLOWED_BGM = {"calm", "warm", "bright", "mystic"}
 SR = 24000
 LEAD_IN, GAP, TAIL = 0.45, 0.28, 0.9
 MAX_REEL_SECONDS = 58.0
@@ -195,7 +207,7 @@ def extract_json_block(text: str) -> dict:
 
 
 def call_gemini(prompt: str, system: str) -> dict:
-    models = [GEMINI_MODEL] + [m for m in ("gemini-2.5-flash", "gemini-2.5-flash-lite") if m != GEMINI_MODEL]
+    models = [GEMINI_MODEL] + [m for m in ("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash") if m != GEMINI_MODEL]
     last_exc = None
     for model_name in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
@@ -225,12 +237,12 @@ def call_openrouter(prompt: str, system: str) -> dict:
 
 def call_llm(prompt: str, system: str = SYSTEM_PROMPT) -> dict:
     providers = []
-    if GEMINI_API_KEY:
-        providers.append(("Gemini", call_gemini))
     if OPENROUTER_API_KEY:
         providers.append(("OpenRouter", call_openrouter))
+    if GEMINI_API_KEY:
+        providers.append(("Gemini", call_gemini))
     if not providers:
-        raise RuntimeError("Set GEMINI_API_KEY (recommended) or OPENROUTER_API_KEY.")
+        raise RuntimeError("Set OPENROUTER_API_KEY (primary) or GEMINI_API_KEY.")
     last = None
     for name, fn in providers:
         try:
@@ -245,13 +257,26 @@ def call_llm(prompt: str, system: str = SYSTEM_PROMPT) -> dict:
 LATIN_TO_DEVANAGARI = {
     "ayurveda": "आयुर्वेद", "ayurvedic": "आयुर्वेदिक", "charaka": "चरक", "charak": "चरक", "samhita": "संहिता",
     "vata": "वात", "pitta": "पित्त", "kapha": "कफ", "dosha": "दोष", "agni": "अग्नि", "ojas": "ओज", "dhatu": "धातु",
+    "ras": "रस", "rasa": "रस", "guna": "गुण", "virya": "वीर्य", "vipak": "विपाक", "vipaka": "विपाक",
+    "karma": "कर्म", "nidan": "निदान", "samprapti": "सम्प्राप्ति", "lakshan": "लक्षण", "chikitsa": "चिकित्सा",
+    "pathya": "पथ्य", "apathya": "अपथ्य", "dravya": "द्रव्य", "vyadhi": "व्याधि",
     "ghee": "घी", "tulsi": "तुलसी", "amla": "आंवला", "haldi": "हल्दी", "vaidya": "वैद्य", "app": "ऐप",
-    "ok": "ठीक", "wow": "वाह", "guru": "गुरु", "ji": "जी",
+    "youtube": "यूट्यूब", "video": "वीडियो", "ok": "ठीक", "wow": "वाह", "guru": "गुरु", "ji": "जी",
 }
 # wording that sounds like a cure or a guarantee. Rejected so the model rewrites it.
 CLAIM_PATTERNS = ["इलाज", "ठीक हो", "ठीक कर", "दूर भगा", "जड़ से", "गारंटी", "कैंसर", "रामबाण", "चमत्कार", "100%"]
-HINDI_NUMS = {"0": "शून्य", "1": "एक", "2": "दो", "3": "तीन", "4": "चार", "5": "पाँच", "6": "छह", "7": "सात", "8": "आठ",
-              "9": "नौ", "10": "दस", "12": "बारह", "15": "पंद्रह", "20": "बीस", "24": "चौबीस", "30": "तीस", "100": "सौ"}
+HINDI_0_99 = [
+    "शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ",
+    "दस", "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस",
+    "बीस", "इक्कीस", "बाईस", "तेईस", "चौबीस", "पच्चीस", "छब्बीस", "सत्ताईस", "अट्ठाईस", "उनतीस",
+    "तीस", "इकतीस", "बत्तीस", "तैंतीस", "चौंतीस", "पैंतीस", "छत्तीस", "सैंतीस", "अड़तीस", "उनतालीस",
+    "चालीस", "इकतालीस", "बयालीस", "तैंतालीस", "चौवालीस", "पैंतालीस", "छियालीस", "सैंतालीस", "अड़तालीस", "उनचास",
+    "पचास", "इक्यावन", "बावन", "तिरेपन", "चौवन", "पचपन", "छप्पन", "सत्तावन", "अट्ठावन", "उनसठ",
+    "साठ", "इकसठ", "बासठ", "तिरेसठ", "चौंसठ", "पैंसठ", "छियासठ", "सड़सठ", "अड़सठ", "उनहत्तर",
+    "सत्तर", "इकहत्तर", "बहत्तर", "तिहत्तर", "चौहत्तर", "पचहत्तर", "छिहत्तर", "सतहत्तर", "अठहत्तर", "उनासी",
+    "अस्सी", "इक्यासी", "बयासी", "तिरासी", "चौरासी", "पचासी", "छियासी", "सत्तासी", "अट्ठासी", "नवासी",
+    "नब्बे", "इक्यानवे", "बानवे", "तिरानवे", "चौरानवे", "पचानवे", "छियानवे", "सत्तानवे", "अट्ठानवे", "निन्यानवे",
+]
 DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -260,8 +285,47 @@ def digits_to_hindi(t: str) -> str:
 
     def repl(m):
         n = m.group(0)
-        return HINDI_NUMS.get(n) or " ".join(HINDI_NUMS.get(c, c) for c in n)
+        val = int(n)
+        if val == 100:
+            return "सौ"
+        if 0 <= val < 100:
+            return HINDI_0_99[val]
+        return " ".join(HINDI_0_99[int(c)] for c in n)
     return re.sub(r"\d+", repl, t)
+
+
+# Phonetic adjustments applied ONLY to TTS input (captions keep pure Sanskrit/Hindi spelling)
+_TTS_PRONOUNCE = (
+    ("विशेषतः", "विशेषतह"),
+    ("सामान्यतः", "सामान्यतह"),
+    ("प्रायः", "प्रायह"),
+    ("अंततः", "अंततह"),
+    ("पुनः", "पुनह"),
+    ("दुःख", "दुख"),
+    ("निः", "निह "),
+    ("हृदय", "ह्रिदय"),
+    ("हृद्य", "ह्रिद्य"),
+    ("हृद्रोग", "ह्रिद्रोग"),
+    ("गृध्रसी", "ग्रिध्रसी"),
+    ("घृत", "घ्रित"),
+    ("कृमि", "क्रिमि"),
+    ("वृष्य", "व्रिश्य"),
+    ("वृद्धि", "व्रिद्धि"),
+    ("मृदु", "म्रिदु"),
+    ("तृष्णा", "त्रिष्णा"),
+    ("ऋतु", "रितु"),
+    ("ऋषि", "रिषि"),
+)
+
+
+def tts_pronounce(text: str) -> str:
+    t = text.replace("॰", "").replace("ऽ", "")
+    for src, dst in _TTS_PRONOUNCE:
+        t = t.replace(src, dst)
+    # Clean remaining visarga so TTS does not swallow or glitch on it
+    t = re.sub(r"ः(?=\s|[।?!,]|$)", "ह", t)
+    t = t.replace("ः", "")
+    return t
 
 
 def normalize_for_tts(text: str) -> str:
@@ -299,6 +363,15 @@ def validate_line(text: str, check_claims: bool = True) -> None:
 ALLOWED_WHO = {"vaid", "chhatra", "chhatra2", "chhatri"}
 
 
+def _clean_tone(raw_tone: str, who: str, idx: int) -> str:
+    t = str(raw_tone or "").strip().lower()
+    if t in ALLOWED_TONES:
+        return t
+    if idx == 0:
+        return "hook"
+    return "warm" if who == "vaid" else "curious"
+
+
 def clean_dialogue(data: dict, cards: dict) -> dict:
     lines = data.get("lines")
     if not isinstance(lines, list) or not 5 <= len(lines) <= 11:
@@ -313,7 +386,8 @@ def clean_dialogue(data: dict, cards: dict) -> dict:
             raise ValueError(f"line {i + 1} is empty")
         validate_line(text)
         card = str(ln.get("card", "")).strip().lower()
-        out.append({"who": who, "text": text, "card": card if card in cards else ""})
+        tone = _clean_tone(ln.get("tone", ""), who, i)
+        out.append({"who": who, "text": text, "card": card if card in cards else "", "tone": tone})
         words += len(text.split())
     if out[0]["who"] != "chhatra":
         raise ValueError("line 1 must be the student (chhatra) asking the hook question")
@@ -324,7 +398,8 @@ def clean_dialogue(data: dict, cards: dict) -> dict:
     hook = normalize_for_tts(str(data.get("hook_text", ""))) or out[0]["text"]
     if re.search(r"[A-Za-z]", hook) or len(hook.split()) > 10:
         hook = out[0]["text"]
-    return {"lines": out, "hook_text": hook, "telegram_caption": str(data.get("telegram_caption", "")).strip()}
+    bgm = str(data.get("bgm", "")).strip().lower()
+    return {"lines": out, "hook_text": hook, "bgm": bgm if bgm in ALLOWED_BGM else "", "telegram_caption": str(data.get("telegram_caption", "")).strip()}
 
 
 def build_prompt(drug: dict, cards: dict, avoid_hooks: list[str]) -> str:
@@ -360,10 +435,17 @@ CONTENT RULES:
 - No doses and no advice to stop any medicine.
 {"- Hooks already used, do not repeat them: " + " | ".join(avoid_hooks[-6:]) if avoid_hooks else ""}
 
+VOICE & DELIVERY DIRECTION (you are also the Voice Director):
+- Pick "bgm" mood for this drug: "calm" | "warm" | "bright" | "mystic".
+- For EVERY line, pick "tone" to control speaking speed & pitch:
+  "hook" (punchy fast opener), "curious" (questioning), "excited" (energetic reaction),
+  "warm" (friendly teaching), "calm" (steady explanation), "serious" (important clinical fact), "warning" (caution).
+
 Return strictly valid JSON with exactly these keys:
 {{
   "hook_text": "the hook as a punchy on-screen line, max 9 words, Devanagari",
-  "lines": [{{"who": "chhatra", "text": "...", "card": "intro"}}, ...],
+  "bgm": "calm|warm|bright|mystic",
+  "lines": [{{"who": "chhatra", "text": "...", "card": "intro", "tone": "hook"}}, ...],
   "telegram_caption": "2 short lines in simple Hindi about this drug"
 }}
 """
@@ -440,6 +522,9 @@ def get_dialogue(drug: dict, cards: dict, history: dict) -> dict:
             if [l["who"] for l in edited["lines"]] == [l["who"] for l in draft["lines"]]:
                 for a, b in zip(edited["lines"], draft["lines"]):
                     a["card"] = b["card"]
+                    if not a.get("tone"):
+                        a["tone"] = b.get("tone", "warm")
+                edited["bgm"] = edited.get("bgm") or draft.get("bgm", "")
                 edited["telegram_caption"] = edited["telegram_caption"] or draft["telegram_caption"]
                 print("Editor pass applied.")
                 return edited
@@ -533,7 +618,8 @@ def clean_full_dialogue(data: dict, cards: dict) -> dict:
             continue
         validate_line(text)
         card = str(ln.get("card", "")).strip().lower()
-        out.append({"who": who, "text": text, "card": card if card in cards else ""})
+        tone = _clean_tone(ln.get("tone", ""), who, i)
+        out.append({"who": who, "text": text, "card": card if card in cards else "", "tone": tone})
     if len(out) < 6:
         raise ValueError("too few valid lines after cleanup")
     if not any(l["who"] == "vaid" for l in out):
@@ -541,7 +627,8 @@ def clean_full_dialogue(data: dict, cards: dict) -> dict:
     hook = normalize_for_tts(str(data.get("hook_text", ""))) or out[0]["text"]
     if re.search(r"[A-Za-z]", hook) or len(hook.split()) > 12:
         hook = out[0]["text"]
-    return {"lines": out, "hook_text": hook, "telegram_caption": str(data.get("telegram_caption", "")).strip()}
+    bgm = str(data.get("bgm", "")).strip().lower()
+    return {"lines": out, "hook_text": hook, "bgm": bgm if bgm in ALLOWED_BGM else "", "telegram_caption": str(data.get("telegram_caption", "")).strip()}
 
 
 def build_full_prompt(drug: dict, cards: dict, avoid_hooks: list[str]) -> str:
@@ -573,10 +660,15 @@ LANGUAGE RULES:
 - Say "ग्रंथों में" or "द्रव्यगुण के अनुसार". Never say it cures/treats; say "उपयोगी माना गया है".
 {"- Hooks already used, do not repeat: " + " | ".join(avoid_hooks[-6:]) if avoid_hooks else ""}
 
+VOICE & DELIVERY DIRECTION:
+- Pick "bgm": "calm" | "warm" | "bright" | "mystic".
+- For EVERY line, pick "tone": "hook" | "curious" | "excited" | "warm" | "calm" | "serious" | "warning".
+
 Return strictly valid JSON:
 {{
   "hook_text": "punchy title/hook in Devanagari (max 10 words)",
-  "lines": [{{"who": "chhatra", "text": "...", "card": "intro"}}, ...],
+  "bgm": "calm|warm|bright|mystic",
+  "lines": [{{"who": "chhatra", "text": "...", "card": "intro", "tone": "hook"}}, ...],
   "telegram_caption": "2-line Hindi summary of this complete video"
 }}
 """
@@ -824,14 +916,19 @@ def _gtts_fallback(text: str, who: str, path: Path, rate_val: int) -> np.ndarray
     return decode_pcm(path)
 
 
-def speak_line(text: str, who: str, path: Path, rate_bump: int = 0) -> np.ndarray:
+def speak_line(text: str, who: str, path: Path, rate_bump: int = 0, tone: str = "") -> np.ndarray:
     if OFFLINE_DEMO:
         return fake_speech(text, who)
+    text = tts_pronounce(text)
     import asyncio
     voice, rate, pitch = VOICES[who]
-    m = re.match(r"^([+-]?\d+)%$", rate)
-    rate_val = (int(m.group(1)) if m else 0) + rate_bump
-    attempts = [(voice, f"{rate_val:+d}%", pitch), (voice, f"{rate_val:+d}%", pitch), (voice, "+0%", "+0Hz")]
+    mr = re.match(r"^([+-]?\d+)%$", rate)
+    mp_ = re.match(r"^([+-]?\d+)Hz$", pitch)
+    dr, dp = TONE_PROSODY.get(str(tone or "").lower(), (0, 0))
+    rate_val = max(-25, min(35, (int(mr.group(1)) if mr else 0) + rate_bump + dr))
+    pitch_val = max(-20, min(25, (int(mp_.group(1)) if mp_ else 0) + dp))
+    pitch_str = f"{pitch_val:+d}Hz"
+    attempts = [(voice, f"{rate_val:+d}%", pitch_str), (voice, f"{rate_val:+d}%", pitch_str), (voice, "+0%", "+0Hz")]
     for retry, (v, r, p) in enumerate(attempts, 1):
         try:
             asyncio.run(_speak(text, path, v, r, p))
@@ -849,7 +946,7 @@ def speak_line(text: str, who: str, path: Path, rate_bump: int = 0) -> np.ndarra
 
 def build_audio(lines: list[dict], rate_bump: int = 0):
     """Speak every line, place them on a timeline, return (wav path, LineT list, duration, per-frame envelope)."""
-    segs = [speak_line(l["text"], l["who"], WORK_DIR / f"line_{i}.mp3", rate_bump) for i, l in enumerate(lines)]
+    segs = [speak_line(l["text"], l["who"], WORK_DIR / f"line_{i}.mp3", rate_bump, l.get("tone", "")) for i, l in enumerate(lines)]
     timeline, chunks = [], []
     total = int(SR * LEAD_IN)
     chunks.append(np.zeros(total, dtype=np.float32))
@@ -1032,9 +1129,10 @@ def get_vyadhi_dialogue(v: dict, cards: dict, history: dict) -> dict:
             lines = raw.get("lines") or []
             if len(lines) < 4:
                 raise ValueError("too few lines")
-            for ln in lines:
+            for idx_l, ln in enumerate(lines):
                 ln["text"] = normalize_for_tts(ln.get("text", ""))
                 validate_line(ln["text"])
+                ln["tone"] = _clean_tone(ln.get("tone", ""), ln.get("who", "vaid"), idx_l)
             raw["hook_text"] = normalize_for_tts(raw.get("hook_text") or lines[0]["text"])
             raw["telegram_caption"] = normalize_for_tts(raw.get("telegram_caption") or "")
             draft = raw
@@ -1123,7 +1221,8 @@ def _render_variant(
     if is_highlight and duration > MAX_REEL_SECONDS:
         print(f"Highlight is {duration:.1f}s, speaking a bit faster...")
         audio, timeline, duration, env = build_audio(lines, rate_bump=14)
-    bgm_name = audiomix.pick_bgm("yog" if reel_type == "drug" else "gyan", seed=variant)
+    ai_bgm = str(dialogue.get("bgm", "")).strip().lower()
+    bgm_name = ai_bgm if ai_bgm in ALLOWED_BGM else audiomix.pick_bgm("yog" if reel_type == "drug" else "gyan", seed=variant)
     mixed = audiomix.mix_reel(
         audio, SR, bgm=bgm_name, sfx_events=sfx_plan(timeline),
         speech_env=env, env_fps=animator.FPS, seed=variant,
@@ -1231,7 +1330,12 @@ def main() -> None:
     variant = len(history["made"])
     print(f"Look #{variant % len(animator.LOOKS)} ({animator.look_for(variant)['bg']})")
 
-    kinds = ["highlight", "full"] if VIDEO_MODE == "both" else ([VIDEO_MODE] if VIDEO_MODE in ("highlight", "full") else ["highlight", "full"])
+    if VIDEO_MODE in ("highlight", "full"):
+        kinds = [VIDEO_MODE]
+    elif reel_type == "vyadhi":
+        kinds = ["highlight", "full"]
+    else:
+        kinds = ["highlight"]
     produced = []
 
     for kind in kinds:
