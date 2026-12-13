@@ -22,26 +22,11 @@
       "topic": "अहिफेन",
       "mode": "next",
       "utc": "2026-12-10 11:53"
-    },
-    {
-      "type": "mcq",
-      "index": 3,
-      "topic": "AIAPGET+Health MCQ",
-      "mode": "next",
-      "utc": "2026-12-13 08:34"
     }
   ],
   "recent_hooks": [
     "पानी में डूबा अगुरू ही उत्तम क्यों?",
     "गुरुजी, रात को जोड़ों में दर्द बढ़ता है, क्या वो वात व्याधि है?",
-    "अहिफेन का फल काटने पर श्वेत लिक्त बनता है!",
-    "AYUSH GK & Health Programme Quiz (5 Qs): BGR-34 (Blood Glucose Regulator) was developed by:"
-  ],
-  "used_mcq_ids": [
-    "ayush_gk_chapter_01_0576",
-    "ayush_gk_chapter_01_0128",
-    "ayush_gk_chapter_01_0590",
-    "ayush_gk_chapter_01_0382",
-    "modern_chapter_01_health_programme_309"
+    "अहिफेन का फल काटने पर श्वेत लिक्त बनता है!"
   ]
 }

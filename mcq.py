@@ -48,6 +48,12 @@ _EXCLUDE_KEYWORDS = (
 )
 
 _SOURCE_LABELS = {
+    "aiapget_21.json": "AIAPGET",
+    "aiapget_22.json": "AIAPGET",
+    "aiapget_23.json": "AIAPGET",
+    "aiapget_24.json": "AIAPGET",
+    "aiapget_25.json": "AIAPGET",
+    "aiapget_26.json": "AIAPGET",
     "ayush_gk.json": "AYUSH GK",
     "health_programme.json": "HEALTH PROGRAMME",
 }
@@ -87,49 +93,69 @@ def is_clean_mcq(q: dict) -> bool:
     return True
 
 
-def load_mcq_pools(mcq_dir: Path) -> tuple[list[dict], list[dict]]:
-    """Load and return (gk_pool, health_programme_pool) of clean MCQs."""
+def load_mcq_pools(mcq_dir: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    """Load and return (aiapget_pool, gk_pool, health_programme_pool) of clean MCQs."""
     aiapget_pool: list[dict] = []
+    gk_pool: list[dict] = []
     health_pool: list[dict] = []
+
+    for fname in ("aiapget_21.json", "aiapget_22.json", "aiapget_23.json",
+                  "aiapget_24.json", "aiapget_25.json", "aiapget_26.json"):
+        fp = mcq_dir / fname
+        if fp.exists():
+            data = json.loads(fp.read_text(encoding="utf-8"))
+            src_lbl = _SOURCE_LABELS[fname]
+            for q in data.get("questions", []):
+                if is_clean_mcq(q):
+                    item = dict(q)
+                    item["_source"] = src_lbl
+                    aiapget_pool.append(item)
 
     gk = mcq_dir / "ayush_gk.json"
     if gk.exists():
         data = json.loads(gk.read_text(encoding="utf-8"))
-        src = _SOURCE_LABELS["ayush_gk.json"]
+        src_lbl = _SOURCE_LABELS["ayush_gk.json"]
         for q in data.get("questions", []):
             if is_clean_mcq(q):
                 item = dict(q)
-                item["_source"] = src
-                aiapget_pool.append(item)
+                item["_source"] = src_lbl
+                gk_pool.append(item)
 
     hp = mcq_dir / "health_programme.json"
     if hp.exists():
         data = json.loads(hp.read_text(encoding="utf-8"))
-        src = _SOURCE_LABELS["health_programme.json"]
+        src_lbl = _SOURCE_LABELS["health_programme.json"]
         for q in data.get("questions", []):
             if is_clean_mcq(q):
                 item = dict(q)
-                item["_source"] = src
+                item["_source"] = src_lbl
                 health_pool.append(item)
 
-    return aiapget_pool, health_pool
+    return aiapget_pool, gk_pool, health_pool
 
 
 def pick_five_questions(
     aiapget_pool: list[dict],
+    gk_pool: list[dict],
     health_pool: list[dict],
     history: dict,
     seed: int | None = None,
 ) -> list[dict]:
-    """Pick 4 unused AIAPGET + 1 unused Health Programme question (5 total)."""
+    """Pick 3 unused AIAPGET + 1 unused AYUSH GK + 1 unused Health Programme question (5 total)."""
     used = set(history.get("used_mcq_ids") or [])
     rng = random.Random(seed)
 
     avail_a = [q for q in aiapget_pool if q["id"] not in used]
-    if len(avail_a) < 4:
+    if len(avail_a) < 3:
         a_ids = {q["id"] for q in aiapget_pool}
         used -= a_ids
         avail_a = list(aiapget_pool)
+
+    avail_g = [q for q in gk_pool if q["id"] not in used]
+    if not avail_g:
+        g_ids = {q["id"] for q in gk_pool}
+        used -= g_ids
+        avail_g = list(gk_pool)
 
     avail_h = [q for q in health_pool if q["id"] not in used]
     if not avail_h:
@@ -137,9 +163,10 @@ def pick_five_questions(
         used -= h_ids
         avail_h = list(health_pool)
 
-    chosen_a = rng.sample(avail_a, min(4, len(avail_a)))
+    chosen_a = rng.sample(avail_a, min(3, len(avail_a)))
+    chosen_g = rng.sample(avail_g, 1)
     chosen_h = rng.sample(avail_h, 1)
-    return chosen_a[:4] + chosen_h
+    return chosen_a[:3] + chosen_g + chosen_h
 
 
 # ---------------------------------------------------------------------------

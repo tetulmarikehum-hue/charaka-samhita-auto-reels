@@ -1357,9 +1357,9 @@ def main() -> None:
 
     if reel_type == "mcq":
         history.setdefault("used_mcq_ids", [])
-        aiapget_pool, health_pool = MCQ.load_mcq_pools(MCQ_DIR)
+        aiapget_pool, gk_pool, health_pool = MCQ.load_mcq_pools(MCQ_DIR)
         variant = len(history["made"])
-        questions = MCQ.pick_five_questions(aiapget_pool, health_pool, history, seed=variant + int(time.time()) % 10000)
+        questions = MCQ.pick_five_questions(aiapget_pool, gk_pool, health_pool, history, seed=variant + int(time.time()) % 10000)
         out_video = WORK_DIR / f"reel_mcq_{variant}.mp4"
         t0 = time.time()
         duration, hook = MCQ.render_mcq_reel(
@@ -1376,8 +1376,8 @@ def main() -> None:
         if SKIP_DELIVERY:
             print("Dry run: skipping Telegram and history.")
             return
-        q_summary = "4 AYUSH GK + 1 Health Programme MCQ (3s timer + answer reveal)"
-        caption = _build_caption("mcq", "highlight", "AYUSH GK & Health Programme Quiz (5 Qs)", q_summary)
+        q_summary = "3 AIAPGET + 1 AYUSH GK + 1 Health Programme MCQ (3s timer + answer reveal)"
+        caption = _build_caption("mcq", "highlight", "AIAPGET, AYUSH GK & Health Quiz (5 Qs)", q_summary)
         send_to_telegram(out_video, caption)
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
         entry = {"type": "mcq", "index": variant, "topic": "AIAPGET+Health MCQ", "mode": mode, "utc": stamp}
