@@ -1,9 +1,9 @@
-name: Ayurveda Dravya + Vyadhi Reels
+name: Ayurveda Dravya + MCQ Reels
 
 on:
   schedule:
     # Roz sirf 1 reel: 10:30 UTC = 04:00 PM IST.
-    # Type roz badalta hai: aaj dravya -> kal vyadhi -> parso dravya ...
+    # Type roz badalta hai: aaj dravya -> kal mcq -> parso dravya ...
     - cron: '30 10 * * *'
   workflow_dispatch:
     inputs:
