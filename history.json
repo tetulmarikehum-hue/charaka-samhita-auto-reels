@@ -57,6 +57,13 @@
       "topic": "गुडूची",
       "mode": "next",
       "utc": "2026-12-15 07:55"
+    },
+    {
+      "type": "mcq",
+      "index": 8,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-16 04:51"
     }
   ],
   "recent_hooks": [
@@ -67,18 +74,24 @@
     "गुरुजी, द्रव्यगुण में अश्वगंधा इतना ख़ास क्यों माना गया है?",
     "गुरुजी, द्रव्यगुण में आमलकी इतना ख़ास क्यों माना गया है?",
     "AYUSH GK & Health Programme Quiz (5 Qs): निम्नलिखित में से कौन-सा अधिनियम आपत्तिजनक विज्ञापनों (Objec",
-    "अरे गुरुजी, नीम पर चढ़ने वाली यह अद्भुत लता गिलोय आखिर क्यों कहलाती है!"
+    "अरे गुरुजी, नीम पर चढ़ने वाली यह अद्भुत लता गिलोय आखिर क्यों कहलाती है!",
+    "AYUSH GK & Health Programme Quiz (5 Qs): बृहद् रसराजसुन्दर के अनुसार, ‘वङ्गविकार’ की चिकित्सा क्या है"
   ],
   "used_mcq_ids": [
-    "modern_chapter_01_health_programme_187",
-    "aiapget_2021_105",
-    "modern_chapter_01_health_programme_941",
-    "aiapget_2023_029",
-    "aiapget_2021_026",
-    "aiapget_2021_063",
-    "ayush_gk_chapter_01_0031",
     "aiapget_2021_003",
+    "aiapget_2021_063",
+    "modern_chapter_01_health_programme_941",
     "ayush_gk_chapter_01_0161",
-    "aiapget_2025_032"
+    "aiapget_2021_030",
+    "aiapget_2021_026",
+    "modern_chapter_01_health_programme_187",
+    "aiapget_2025_032",
+    "aiapget_2021_029",
+    "modern_chapter_01_health_programme_222",
+    "aiapget_2021_105",
+    "aiapget_2023_029",
+    "aiapget_2023_032",
+    "ayush_gk_chapter_01_0210",
+    "ayush_gk_chapter_01_0031"
   ]
 }
