@@ -71,6 +71,13 @@
       "topic": "हरिद्रा",
       "mode": "next",
       "utc": "2026-12-16 16:13"
+    },
+    {
+      "type": "mcq",
+      "index": 10,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-16 20:01"
     }
   ],
   "recent_hooks": [
@@ -83,23 +90,29 @@
     "AYUSH GK & Health Programme Quiz (5 Qs): निम्नलिखित में से कौन-सा अधिनियम आपत्तिजनक विज्ञापनों (Objec",
     "अरे गुरुजी, नीम पर चढ़ने वाली यह अद्भुत लता गिलोय आखिर क्यों कहलाती है!",
     "AYUSH GK & Health Programme Quiz (5 Qs): बृहद् रसराजसुन्दर के अनुसार, ‘वङ्गविकार’ की चिकित्सा क्या है",
-    "गुरुजी, नाम निशा है फिर दिन में क्यों उपयोगी?"
+    "गुरुजी, नाम निशा है फिर दिन में क्यों उपयोगी?",
+    "AYUSH GK & Health Programme Quiz (5 Qs): अष्टांग हृदय के अनुसार, यह चिकित्सा निम्नलिखित में से किस रो"
   ],
   "used_mcq_ids": [
-    "aiapget_2021_003",
-    "aiapget_2021_063",
-    "modern_chapter_01_health_programme_941",
     "ayush_gk_chapter_01_0161",
     "aiapget_2021_030",
-    "aiapget_2021_026",
-    "modern_chapter_01_health_programme_187",
-    "aiapget_2025_032",
-    "aiapget_2021_029",
-    "modern_chapter_01_health_programme_222",
-    "aiapget_2021_105",
+    "aiapget_2025_009",
     "aiapget_2023_029",
-    "aiapget_2023_032",
+    "aiapget_2021_059",
+    "aiapget_2025_032",
+    "aiapget_2025_075",
+    "ayush_gk_chapter_01_0441",
+    "modern_chapter_01_health_programme_222",
+    "ayush_gk_chapter_01_0031",
+    "aiapget_2021_029",
+    "aiapget_2021_105",
+    "aiapget_2021_026",
+    "aiapget_2021_063",
+    "aiapget_2021_003",
+    "modern_chapter_01_health_programme_187",
     "ayush_gk_chapter_01_0210",
-    "ayush_gk_chapter_01_0031"
+    "modern_chapter_01_health_programme_863",
+    "modern_chapter_01_health_programme_941",
+    "aiapget_2023_032"
   ]
 }
