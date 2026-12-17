@@ -85,6 +85,13 @@
       "topic": "हरीतकी",
       "mode": "next",
       "utc": "2026-12-17 11:30"
+    },
+    {
+      "type": "mcq",
+      "index": 12,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-17 11:48"
     }
   ],
   "recent_hooks": [
@@ -99,28 +106,34 @@
     "AYUSH GK & Health Programme Quiz (5 Qs): बृहद् रसराजसुन्दर के अनुसार, ‘वङ्गविकार’ की चिकित्सा क्या है",
     "गुरुजी, नाम निशा है फिर दिन में क्यों उपयोगी?",
     "AYUSH GK & Health Programme Quiz (5 Qs): अष्टांग हृदय के अनुसार, यह चिकित्सा निम्नलिखित में से किस रो",
-    "गुरुजी, हरीतकी के फल में पाँच धारियाँ क्यों होती हैं?"
+    "गुरुजी, हरीतकी के फल में पाँच धारियाँ क्यों होती हैं?",
+    "AYUSH GK & Health Programme Quiz (5 Qs): अष्टाङ्गहृदय के अनुसार, ‘हर्षः पिपीलिकानाम् च सञ्चारः’ निम्न"
   ],
   "used_mcq_ids": [
-    "ayush_gk_chapter_01_0161",
-    "aiapget_2021_030",
-    "aiapget_2025_009",
-    "aiapget_2023_029",
-    "aiapget_2021_059",
-    "aiapget_2025_032",
+    "modern_chapter_01_health_programme_863",
     "aiapget_2025_075",
-    "ayush_gk_chapter_01_0441",
-    "modern_chapter_01_health_programme_222",
-    "ayush_gk_chapter_01_0031",
-    "aiapget_2021_029",
-    "aiapget_2021_105",
-    "aiapget_2021_026",
-    "aiapget_2021_063",
+    "aiapget_2021_059",
+    "aiapget_2023_032",
+    "aiapget_2023_029",
     "aiapget_2021_003",
+    "aiapget_2021_063",
+    "ayush_gk_chapter_01_0687",
     "modern_chapter_01_health_programme_187",
     "ayush_gk_chapter_01_0210",
-    "modern_chapter_01_health_programme_863",
+    "aiapget_2023_028",
+    "aiapget_2025_032",
+    "modern_chapter_01_health_programme_373",
+    "ayush_gk_chapter_01_0441",
+    "aiapget_2021_026",
+    "ayush_gk_chapter_01_0031",
+    "ayush_gk_chapter_01_0161",
+    "modern_chapter_01_health_programme_222",
     "modern_chapter_01_health_programme_941",
-    "aiapget_2023_032"
+    "aiapget_2021_030",
+    "aiapget_2021_029",
+    "aiapget_2021_105",
+    "aiapget_2021_046",
+    "aiapget_2021_083",
+    "aiapget_2025_009"
   ]
 }
