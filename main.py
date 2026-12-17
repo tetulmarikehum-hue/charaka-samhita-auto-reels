@@ -417,15 +417,17 @@ Task: write a short classroom scene for a vertical reel. A vaid (teacher) teache
   "chhatra" = first curious boy student, "chhatra2" = second boy student (green shirt), "chhatri" = girl student, "vaid" = the teacher.
 The viewers are Ayurveda students and learners. The reel must make them WANT to listen to the end.
 
-STRUCTURE (7 to 9 lines, 65 to 90 words in total):
-1. chhatra: a HOOK question, 6 to 12 words, that creates curiosity about THIS drug using one surprising or unusual fact that
-   is really in the data (an identification test, a strange synonym, an unusual ras-guna combination, a special yog, an
-   unexpected karma). Start with a strong word. Example style, other topic: "गुरुजी, यह जड़ी पानी में डूबे तो असली क्यों मानी जाती है?"
-2. vaid: answers the hook in a surprising, story-like way (card "intro" or "pehchan").
-3. vaid: ras, guna, virya, vipak (card "panchak"). 4. vaid: karma (card "karma").
-5. chhatri: a 3 to 7 word excited reaction. 6. vaid: one or two textbook uses (card "prayog" or "yog").
-7. vaid: a catchy one-line memory trick so students remember the drug. (Do NOT mention any app. That line is added later.)
-Include chhatra2 (second boy student) for a quick follow-up question or reaction in the middle so all 3 students participate.
+STRUCTURE (8 to 10 snappy lines, 70 to 98 words in total — FAST PING-PONG, HIGH RETENTION):
+1. chhatra: a SCROLL-STOPPING HOOK (6 to 12 words) using a curiosity gap, myth-buster, or everyday relatable contrast
+   from THIS drug's real data (an identification test, kitchen/daily connection, strange synonym, or surprising karma).
+   Start strong! Examples: "गुरुजी, क्या सच में ये आम चीज़ इतनी ख़ास मानी जाती है?" or "रुकिए गुरुजी, इसकी असली पहचान कैसे करें?"
+2. vaid: drops a crisp 1-line twist that rewards the hook and makes viewers keep watching (card "intro" or "pehchan").
+3. chhatra2: quick curious nudge (4 to 8 words) keeping the pace lively — e.g. "अरे वाह! इसके गुण और रस क्या हैं?"
+4. vaid: smooth flowing ras, guna, virya, vipak (card "panchak").
+5. vaid: key karma in everyday relatable language (card "karma").
+6. chhatri: excited reaction + quick question (4 to 8 words) — e.g. "तो इसे किन कामों में उपयोगी माना गया है?"
+7. vaid: 1-2 textbook uses or famous yog (card "prayog" or "yog").
+8. vaid: catchy memory trick + INTERACTIVE COMMENT PROMPT asking viewers directly (e.g. "क्या आपने इसे कभी देखा या इस्तेमाल किया है? कमेंट में हाँ या ना ज़रूर लिखें!"). (Do NOT mention any app; that line is added later.)
 
 LANGUAGE & SPOKEN FLOW RULES (read aloud by a Hindi voice):
 - Pure spoken Hindi in Devanagari only. No Roman letters, no digits, no emojis, no quotes, no brackets.
@@ -1105,24 +1107,41 @@ def ensure_characters() -> None:
         build_characters(CHAR_DIR)
 
 
-def decide_reel_type(history: dict) -> str:
-    """Daily alternation: drug -> mcq -> drug -> ...
+def _next_topic_type(history: dict) -> str:
+    """Alternate topic reels between Dravya ('drug') and Vyadhi ('vyadhi')."""
+    last = str(history.get("last_topic_type") or "").strip().lower()
+    if not last:
+        topics = [m.get("type") for m in (history.get("made") or []) if m.get("mode") == "next" and m.get("type") in ("drug", "vyadhi")]
+        last = topics[-1] if topics else ""
+    return "vyadhi" if last == "drug" else "drug"
 
-    Only automatic runs (mode "next") count, so a reel you ask for by name on Telegram
-    never disturbs the alternate order of the daily 4 PM reel.
+
+def decide_reel_type(history: dict) -> str:
+    """Daily schedule: 2 MCQ quizzes + 1 Topic reel (Dravya <-> Vyadhi alternate).
+
+    REEL_TYPE env overrides:
+      - mcq / quiz / aiapget / health -> MCQ Quiz
+      - topic -> alternates drug <-> vyadhi
+      - drug / dravya -> Dravya reel
+      - vyadhi / disease -> Vyadhi reel
+      - (empty) -> auto cycle: mcq -> mcq -> drug -> mcq -> mcq -> vyadhi -> ...
     """
     forced = os.getenv("REEL_TYPE", "").strip().lower()
     if forced in ("mcq", "quiz", "aiapget", "health"):
         return "mcq"
+    if forced == "topic":
+        return _next_topic_type(history)
     if forced in ("vyadhi", "disease"):
         return "vyadhi"
     if forced in ("drug", "dravya"):
         return "drug"
 
     autos = [m for m in (history.get("made") or []) if m.get("mode") == "next"]
-    if not autos:
-        return "drug"
-    return "mcq" if autos[-1].get("type") == "drug" else "drug"
+    # Cycle of 3: 2 quizzes then 1 alternating topic (drug <-> vyadhi)
+    recent_tail = [m.get("type") for m in autos[-2:]]
+    if len(recent_tail) == 2 and recent_tail[0] == "mcq" and recent_tail[1] == "mcq":
+        return _next_topic_type(history)
+    return "mcq"
 
 
 def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
@@ -1340,6 +1359,7 @@ def main() -> None:
     history = load_json(HISTORY_FILE) if HISTORY_FILE.exists() else {}
     history.setdefault("next_drug_index", 0)
     history.setdefault("next_vyadhi_index", 0)
+    history.setdefault("last_topic_type", "")
     history.setdefault("made", [])
     history.setdefault("recent_hooks", [])
 
@@ -1351,7 +1371,8 @@ def main() -> None:
             f"⚠️ '{payload}' samajh nahi aaya.\n"
             f"• Dravya: नाम भेजें या /drug अश्वगंधा\n"
             f"• MCQ Quiz: /mcq ya /quiz\n"
-            f"• /next → automatic next (drug/mcq alternate)"
+            f"• /vyadhi <naam> → disease reel\n"
+            f"• /next → auto cycle (daily 2 MCQ + 1 Dravya/Vyadhi alternate)"
         )
         return
 
@@ -1469,8 +1490,10 @@ def main() -> None:
     if mode == "next":
         if reel_type == "vyadhi":
             history["next_vyadhi_index"] = (idx + 1) % len(vyadhis)
+            history["last_topic_type"] = "vyadhi"
         else:
             history["next_drug_index"] = (idx + 1) % len(drugs)
+            history["last_topic_type"] = "drug"
     save_json(HISTORY_FILE, history)
     print("Updated history.json.")
 

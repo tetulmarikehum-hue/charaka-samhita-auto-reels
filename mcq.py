@@ -796,9 +796,21 @@ def render_mcq_reel(
     sfx_events: list[tuple[float, str, float]] = [(0.05, "whoosh", 0.45)]
     q_timelines: list[_QTimeline] = []
 
-    lead = np.zeros(int(sr * 0.35), dtype=np.float32)
+    lead = np.zeros(int(sr * 0.25), dtype=np.float32)
     chunks.append(lead)
     cur_t = len(lead) / sr
+    intro_hook = rng.choice([
+        "रुकिए! आज के पाँचों आयुर्वेद सवालों में से कितने सही कर पाएंगे? अपना स्कोर कमेंट में ज़रूर लिखें!",
+        "आज का लाइव चैलेंज! तीन सेकंड में सही जवाब गेस करें और आख़िर में अपना स्कोर कमेंट करें!",
+        "क्या आप आज पाँच में से पाँच ला सकते हैं? चलिए पहला सवाल देखते हैं!",
+    ])
+    intro_wav = speak_fn(intro_hook, "vaid", work_dir / "mcq_intro.mp3", 14, "hook")
+    sfx_events.append((cur_t + 0.02, "rise", 0.45))
+    chunks.append(intro_wav)
+    cur_t += len(intro_wav) / sr
+    gap_after_intro = np.zeros(int(sr * 0.20), dtype=np.float32)
+    chunks.append(gap_after_intro)
+    cur_t += len(gap_after_intro) / sr
     running_score = 0
 
     for idx, q in enumerate(questions):
@@ -817,8 +829,9 @@ def render_mcq_reel(
         if is_right:
             running_score += 1
             stu_speech = rng.choice([
-                f"गुरुजी, इसका सही उत्तर विकल्प {stu_pick} है!",
-                f"सर, मेरे हिसाब से विकल्प {stu_pick} सही होगा।",
+                f"गुरुजी, मुझे पक्का यक़ीन है विकल्प {stu_pick} सही है!",
+                f"बज़र दब गया सर! इसका जवाब विकल्प {stu_pick} होगा!",
+                f"सर, बिना शक विकल्प {stu_pick} सही उत्तर है!",
             ])
             guru_speech = rng.choice([
                 f"शाबाश! बिल्कुल सही, विकल्प {ans_key}, {ans_text}.",

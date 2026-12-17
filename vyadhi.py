@@ -166,7 +166,7 @@ FAST PING-PONG STRUCTURE (7-8 short, snappy lines — NEVER let vaid speak >2 li
 4. vaid -> Most relatable everyday Nidan / Samprapti trigger (card: nidan)
 5. chhatra2 (the second boy student in green) -> "और इसके मुख्य लक्षण या भेद क्या हैं?" (card: lakshan)
 6. vaid -> 1-2 unmistakable symptoms or key type (card: lakshan)
-7. vaid -> 1 golden Apathya warning or Pathya tip + cliffhanger ("बाकी पूरा चिकित्सा सूत्र अभी मुख्य वीडियो में!") (card: apathya or pathya)
+7. vaid -> 1 golden Apathya warning or Pathya tip + INTERACTIVE question + cliffhanger ("क्या आप में भी ये लक्षण दिखते हैं? कमेंट में लिखें, और पूरा चिकित्सा सूत्र मुख्य वीडियो में देखें!") (card: apathya or pathya)
 
 STYLE & TTS RULES:
 - Pure spoken Hindi (Devanagari ONLY). No Roman letters, no digits, no emojis, no quotes.
