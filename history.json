@@ -1,5 +1,5 @@
 {
-  "next_drug_index": 5,
+  "next_drug_index": 6,
   "next_vyadhi_index": 1,
   "made": [
     {
@@ -92,6 +92,13 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-17 11:48"
+    },
+    {
+      "type": "drug",
+      "index": 5,
+      "topic": "विभीतक",
+      "mode": "next",
+      "utc": "2026-12-17 16:54"
     }
   ],
   "recent_hooks": [
@@ -107,7 +114,8 @@
     "गुरुजी, नाम निशा है फिर दिन में क्यों उपयोगी?",
     "AYUSH GK & Health Programme Quiz (5 Qs): अष्टांग हृदय के अनुसार, यह चिकित्सा निम्नलिखित में से किस रो",
     "गुरुजी, हरीतकी के फल में पाँच धारियाँ क्यों होती हैं?",
-    "AYUSH GK & Health Programme Quiz (5 Qs): अष्टाङ्गहृदय के अनुसार, ‘हर्षः पिपीलिकानाम् च सञ्चारः’ निम्न"
+    "AYUSH GK & Health Programme Quiz (5 Qs): अष्टाङ्गहृदय के अनुसार, ‘हर्षः पिपीलिकानाम् च सञ्चारः’ निम्न",
+    "गुरुजी, कलियुगालय नाम क्यों दिया गया इस वृक्ष को?"
   ],
   "used_mcq_ids": [
     "modern_chapter_01_health_programme_863",
