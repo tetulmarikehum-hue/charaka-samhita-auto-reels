@@ -1,5 +1,5 @@
 {
-  "next_drug_index": 4,
+  "next_drug_index": 5,
   "next_vyadhi_index": 1,
   "made": [
     {
@@ -78,6 +78,13 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-16 20:01"
+    },
+    {
+      "type": "drug",
+      "index": 4,
+      "topic": "हरीतकी",
+      "mode": "next",
+      "utc": "2026-12-17 11:30"
     }
   ],
   "recent_hooks": [
@@ -91,7 +98,8 @@
     "अरे गुरुजी, नीम पर चढ़ने वाली यह अद्भुत लता गिलोय आखिर क्यों कहलाती है!",
     "AYUSH GK & Health Programme Quiz (5 Qs): बृहद् रसराजसुन्दर के अनुसार, ‘वङ्गविकार’ की चिकित्सा क्या है",
     "गुरुजी, नाम निशा है फिर दिन में क्यों उपयोगी?",
-    "AYUSH GK & Health Programme Quiz (5 Qs): अष्टांग हृदय के अनुसार, यह चिकित्सा निम्नलिखित में से किस रो"
+    "AYUSH GK & Health Programme Quiz (5 Qs): अष्टांग हृदय के अनुसार, यह चिकित्सा निम्नलिखित में से किस रो",
+    "गुरुजी, हरीतकी के फल में पाँच धारियाँ क्यों होती हैं?"
   ],
   "used_mcq_ids": [
     "ayush_gk_chapter_01_0161",
