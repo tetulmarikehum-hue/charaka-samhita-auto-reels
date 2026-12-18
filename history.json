@@ -1,8 +1,18 @@
 {
-  "next_drug_index": 0,
+  "next_drug_index": 1,
   "next_vyadhi_index": 0,
-  "last_topic_type": "vyadhi",
-  "made": [],
-  "recent_hooks": [],
+  "last_topic_type": "drug",
+  "made": [
+    {
+      "type": "drug",
+      "index": 0,
+      "topic": "ब्राह्मी",
+      "mode": "next",
+      "utc": "2026-12-18 16:32"
+    }
+  ],
+  "recent_hooks": [
+    "ब्राह्मी की संपूर्ण जानकारी"
+  ],
   "used_mcq_ids": []
 }
