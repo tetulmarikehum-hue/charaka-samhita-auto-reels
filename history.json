@@ -1,7 +1,7 @@
 {
-  "next_drug_index": 0,
+  "next_drug_index": 1,
   "next_vyadhi_index": 0,
-  "last_topic_type": "",
+  "last_topic_type": "drug",
   "made": [
     {
       "type": "mcq",
@@ -16,11 +16,19 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-18 11:40"
+    },
+    {
+      "type": "drug",
+      "index": 0,
+      "topic": "शतावरी",
+      "mode": "next",
+      "utc": "2026-12-18 11:46"
     }
   ],
   "recent_hooks": [
     "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत संहिता के अनुसार ‘अपस्मार’ का पूर्वरूप इनमें से कौन-",
-    "AYUSH GK & Health Programme Quiz (5 Qs): आयुष (AYUSH) मंत्रालय की स्थापना कब हुई थी?"
+    "AYUSH GK & Health Programme Quiz (5 Qs): आयुष (AYUSH) मंत्रालय की स्थापना कब हुई थी?",
+    "क्या शतावरी सिर्फ एक आम लता है?"
   ],
   "used_mcq_ids": [
     "aiapget_2023_063",
