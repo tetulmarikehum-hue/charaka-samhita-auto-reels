@@ -9,16 +9,29 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-18 11:19"
+    },
+    {
+      "type": "mcq",
+      "index": 1,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-18 11:40"
     }
   ],
   "recent_hooks": [
-    "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत संहिता के अनुसार ‘अपस्मार’ का पूर्वरूप इनमें से कौन-"
+    "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत संहिता के अनुसार ‘अपस्मार’ का पूर्वरूप इनमें से कौन-",
+    "AYUSH GK & Health Programme Quiz (5 Qs): आयुष (AYUSH) मंत्रालय की स्थापना कब हुई थी?"
   ],
   "used_mcq_ids": [
-    "ayush_gk_chapter_01_0072",
     "aiapget_2023_063",
-    "aiapget_2021_082",
+    "modern_chapter_01_health_programme_016",
     "aiapget_2021_110",
-    "modern_chapter_01_health_programme_016"
+    "aiapget_2023_074",
+    "aiapget_2025_117",
+    "aiapget_2021_082",
+    "ayush_gk_chapter_01_0072",
+    "ayush_gk_chapter_01_0060",
+    "modern_chapter_01_health_programme_084",
+    "aiapget_2021_086"
   ]
 }
