@@ -2,7 +2,23 @@
   "next_drug_index": 0,
   "next_vyadhi_index": 0,
   "last_topic_type": "",
-  "made": [],
-  "recent_hooks": [],
-  "used_mcq_ids": []
+  "made": [
+    {
+      "type": "mcq",
+      "index": 0,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-18 11:19"
+    }
+  ],
+  "recent_hooks": [
+    "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत संहिता के अनुसार ‘अपस्मार’ का पूर्वरूप इनमें से कौन-"
+  ],
+  "used_mcq_ids": [
+    "ayush_gk_chapter_01_0072",
+    "aiapget_2023_063",
+    "aiapget_2021_082",
+    "aiapget_2021_110",
+    "modern_chapter_01_health_programme_016"
+  ]
 }
