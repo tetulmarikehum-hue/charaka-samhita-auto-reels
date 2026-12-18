@@ -9,10 +9,24 @@
       "topic": "ब्राह्मी",
       "mode": "next",
       "utc": "2026-12-18 16:32"
+    },
+    {
+      "type": "mcq",
+      "index": 1,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-18 19:13"
     }
   ],
   "recent_hooks": [
-    "ब्राह्मी की संपूर्ण जानकारी"
+    "ब्राह्मी की संपूर्ण जानकारी",
+    "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत के अनुसार, निम्नलिखित में से कौन-सा ‘कर्बुरा जलौका’ "
   ],
-  "used_mcq_ids": []
+  "used_mcq_ids": [
+    "aiapget_2021_094",
+    "modern_chapter_01_health_programme_089",
+    "aiapget_2023_058",
+    "aiapget_2021_120",
+    "ayush_gk_chapter_01_0015"
+  ]
 }
