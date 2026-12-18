@@ -1,21 +1,29 @@
-name: Ayurveda Dravya + MCQ Reels
+name: Ayurveda Auto-Reels (2 Quiz + Dravya/Vyadhi)
 
 on:
   schedule:
-    # Roz sirf 1 reel: 10:30 UTC = 04:00 PM IST.
-    # Type roz badalta hai: aaj dravya -> kal mcq -> parso dravya ...
+    # Daily 3 reels:
+    # 1) 03:30 UTC (09:00 AM IST) -> MCQ Quiz #1
+    # 2) 10:30 UTC (04:00 PM IST) -> Topic Reel (Dravya <-> Vyadhi alternate)
+    # 3) 14:30 UTC (08:00 PM IST) -> MCQ Quiz #2
+    - cron: '30 3 * * *'
     - cron: '30 10 * * *'
+    - cron: '30 14 * * *'
   workflow_dispatch:
     inputs:
       custom_text:
-        description: 'Optional: dravya/vyadhi ka naam, /drug ..., /vyadhi ..., ya /next (Telegram se aata hai)'
+        description: 'Optional: dravya/vyadhi ka naam, /drug ..., /vyadhi ..., /mcq, ya /next'
         required: false
         default: ''
+      reel_type:
+        description: 'Optional override: auto | mcq | topic | drug | vyadhi'
+        required: false
+        default: 'auto'
 
 permissions:
   contents: write
 
-# Ek waqt par ek hi reel banegi, taaki history.json me dravya repeat na ho
+# Ek waqt par ek hi reel banegi, taaki history.json me kuch repeat na ho
 concurrency:
   group: ayurveda-reel
   cancel-in-progress: false
@@ -42,6 +50,21 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
+      - name: Decide reel type for this slot
+        id: slot
+        run: |
+          INPUT_TYPE="${{ inputs.reel_type }}"
+          CRON="${{ github.event.schedule }}"
+          if [ -n "$INPUT_TYPE" ] && [ "$INPUT_TYPE" != "auto" ]; then
+            echo "reel_type=$INPUT_TYPE" >> "$GITHUB_OUTPUT"
+          elif [ "$CRON" = "30 3 * * *" ] || [ "$CRON" = "30 14 * * *" ]; then
+            echo "reel_type=mcq" >> "$GITHUB_OUTPUT"
+          elif [ "$CRON" = "30 10 * * *" ]; then
+            echo "reel_type=topic" >> "$GITHUB_OUTPUT"
+          else
+            echo "reel_type=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Make reel and send to Telegram
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -52,6 +75,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CUSTOM_TEXT: ${{ inputs.custom_text }}
+          REEL_TYPE: ${{ steps.slot.outputs.reel_type }}
           YOUTUBE_CHANNEL_URL: ${{ secrets.YOUTUBE_CHANNEL_URL }}
           VIDEO_MODE: "both"
           GEMINI_MODEL: "gemini-3.5-flash-lite"
