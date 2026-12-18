@@ -913,19 +913,6 @@
       "isHidden": false
     },
     {
-      "id": "aiapget_2025_117",
-      "question": "आयुष (AYUSH) मंत्रालय की स्थापना कब हुई थी?",
-      "options": {
-        "A": "11 नवंबर 2014",
-        "B": "5 नवंबर 2014",
-        "C": "21 नवंबर 2014",
-        "D": "9 नवंबर 2014"
-      },
-      "correctAnswer": "D",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
       "id": "aiapget_2025_118",
       "question": "आयुष (AYUSH) का पुराना नाम और इसकी स्थापना वर्ष क्या है?",
       "options": {

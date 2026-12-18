@@ -186,7 +186,7 @@ Return JSON exactly:
   "bgm": "calm|warm|bright|mystic",
   "telegram_caption": "1-2 catchy Hindi lines for Telegram",
   "lines": [
-    {{"who": "chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "intro|nidan|lakshan|chikitsa|pathya|apathya|", "tone": "hook|curious|excited|warm|calm|serious|warning"}}
+    {{"who": "patient|chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "intro|nidan|lakshan|chikitsa|pathya|apathya|", "tone": "hook|curious|excited|warm|calm|serious|warning"}}
   ]
 }}
 """.strip()
@@ -398,61 +398,76 @@ def build_vyadhi_full_cards(v: dict) -> dict[str, tuple[str, list[str]]]:
 
 
 def build_vyadhi_full_prompt(v: dict, cards: dict, recent_hooks: list[str]) -> str:
+    """Build a complete Mini-Clinic / Patient Case-Study script (~2.5-3.5 min, zero facts skipped)."""
     name = spoken_vyadhi_name(v)
     eng = v.get("disease_name_english", "")
+    nidan = v.get("nidan") or {}
+    ghatak = v.get("samprapti_ghatak") or {}
+    bheda = [{"type": t.get("type"), "lakshan": str(t.get("lakshan", ""))[:130]} for t in (v.get("bheda_types") or [])[:6]]
+    saman = v.get("saman_chikitsa") or {}
     facts = {
         "name_hi": name,
         "name_en": eng,
-        "introduction": v.get("introduction") or "",
-        "nidan": v.get("nidan") or {},
-        "samprapti": v.get("samprapti") or "",
-        "samprapti_ghatak": v.get("samprapti_ghatak") or {},
-        "bheda_types": v.get("bheda_types") or [],
-        "saman_chikitsa": v.get("saman_chikitsa") or {},
-        "sanshodhan_chikitsa": v.get("sanshodhan_chikitsa") or [],
-        "upayadhi_chikitsa": v.get("upayadhi_chikitsa") or [],
-        "yog_upay": v.get("yog_upay") or [],
+        "introduction": str(v.get("introduction") or "")[:400],
+        "nidan_aaharaj": (nidan.get("aaharaj") or [])[:5],
+        "nidan_viharaj": (nidan.get("viharaj") or [])[:5],
+        "samprapti": str(v.get("samprapti") or "")[:300],
+        "samprapti_ghatak": ghatak,
+        "bheda_types": bheda,
+        "sanshodhan_chikitsa": (v.get("sanshodhan_chikitsa") or [])[:6],
+        "saman_chikitsa": {k: vals[:5] for k, vals in saman.items() if isinstance(vals, list) and vals},
+        "yog_upay": (v.get("yog_upay") or [])[:4],
         "pathya": v.get("pathya") or {},
         "apathya": v.get("apathya") or {},
-        "latest_developments": v.get("latest_developments") or "",
+        "available_cards": list(cards.keys()),
     }
-    card_keys = ", ".join(cards.keys())
     avoid = "\n".join(f"- {h}" for h in recent_hooks[-6:]) or "- (none)"
-
     return f"""
-Create a COMPLETE, IN-DEPTH classroom teaching session (no time limit — cover EVERY detail thoroughly, typically 18 to 32 dialogue lines) about the Ayurvedic disease below.
+You are writing a COMPLETE, VIRAL **Ayurveda Mini-Clinic / Patient Case-Study** video script (14 to 24 lines, 2 to 3.5 minutes) for "{name}" ({eng}).
+DO NOT write a dry textbook monologue! Use realistic roleplay:
+  - "patient" = **5th CHARACTER — PATIENT (रोगी)** who walks in suffering from the real-life symptoms of {name}.
+  - "vaid" = **GURUJI (अनुभवी वैद्य)** who takes clinical history, connects the dots, and teaches everything clearly.
+  - "chhatra" / "chhatra2" / "chhatri" = **ALL 3 STUDENTS** sitting with Guruji learning live from this patient's case!
 
-GOAL: This is the FULL MAIN VIDEO for serious Ayurveda students (BAMS / AIAPGET) and learners. Do NOT skip any section from the facts!
-Cover in clear sequence:
-1. Hook question by chhatra (curious, engaging) + teacher intro & modern correlation (card: intro)
-2. Complete Nidan — Aaharaj, Viharaj, and other causes (cards: nidan_aahar, nidan_vihar)
-3. Samprapti & Samprapti Ghatak — Dosha, Dushya, Srotas, Adhishthana (card: samprapti)
-4. All Bheda (types) & their key Lakshan — use student follow-up questions between types so it feels like a live class (cards: {card_keys})
-5. Complete Chikitsa Sutra — Shaman Chikitsa (Ekal Aushadhi, Churna, Vati, Kwath/Asava, Ras Aushadhi) + Sanshodhan Chikitsa + Upayadhi/Yog (cards: chikitsa_1, chikitsa_2, shodhan)
-6. Pathya (what to eat & do) and Apathya (what to avoid) (cards: pathya, apathya)
-7. Modern / latest perspective if present in facts (card: modern)
-8. Closing summary line by vaid (Do NOT mention YouTube or app — that CTA is added automatically at the end).
+MANDATORY 3-ACT STORY FLOW (use ONLY the facts given below):
+ACT 1 — MINI-CLINIC CONSULTATION (History-Taking):
+1. patient (रोगी): opens with an emotional, relatable real-life symptom hook of {name} (e.g., "गुरुजी, कई दिनों से मुझे ... की बहुत तकलीफ़ हो रही है!"). (card: intro)
+2. vaid: calms the patient and asks specific history questions about diet, routine, and habits (आहारज व विहारज निदान) from the data. (card: nidan)
+3. patient (रोगी): confesses matching everyday habits/triggers from nidan_aaharaj & nidan_viharaj! (card: nidan)
 
-STYLE & TTS RULES:
-- Pure spoken Hindi in Devanagari ONLY. No Roman/English letters, no digits (write numbers in Hindi words), no emojis, no brackets, no quotes.
-- Every sentence MUST be <= 18 words so TTS sounds crisp and natural.
-- Keep all 3 students (chhatra, chhatra2, chhatri) active with short curious questions or reactions ("गुरुजी, इसके मुख्य भेद कौन-कौन से हैं?", "तो चिकित्सा में कौन-सी औषधियाँ श्रेष्ठ हैं?").
-- No cure promises or guarantees ("इलाज", "100%", "गारंटी" forbidden; say "ग्रंथों में बताया गया है" or "चिकित्सा सूत्र में वर्णित है").
-- Use ONLY the available card keys: {card_keys}
+ACT 2 — DIAGNOSIS, SAMPRAPTI & BHEDA (Students + Guruji):
+4. chhatri: amazed reaction asking how Ayurveda explains this exact problem (card: intro or samprapti).
+5. vaid: explains introduction + samprapti clearly in spoken Hindi.
+6. chhatra2: asks for Samprapti Ghatak (दोष, दूष्य, अधिष्ठान, स्रोत दुष्टि, अग्निदुष्टि, साध्यासाध्यता).
+7. vaid: gives the complete Samprapti Ghatak from the data. (card: samprapti or ghatak)
+8. chhatri: asks about the types (भेद) & key symptoms (लक्षण).
+9. vaid: explains all bheda_types briefly and clearly, pointing out which one matches this patient! (card: lakshan)
 
-AVOID repeating these recent hooks:
+ACT 3 — CHIKITSA SUTRA, PATHYA-APATHYA & WRAP-UP:
+10. chhatri: asks for Shodhan & Shaman Chikitsa + Yog.
+11. vaid: clearly says treatment must be under a qualified Vaidya's supervision, then covers sanshodhan_chikitsa, key saman_chikitsa formulations, and yog_upay. (card: chikitsa)
+12. chhatra2: asks about daily Pathya & Apathya (क्या खाएँ और क्या न खाएँ).
+13. vaid: explains Pathya (what to eat/do) and Apathya (what to avoid). (cards: pathya, apathya)
+14. patient (रोगी): thanks Guruji sincerely ("धन्यवाद गुरुजी! आज मुझे अपनी परेशानी का असली कारण और सही रास्ता समझ आया।").
+15. vaid: brief educational disclaimer + interactive viewer comment question ("कमेंट में बताएँ — अगला केस-स्टडी वीडियो किस रोग पर चाहिए?"). (YouTube/App CTA is added automatically.)
+
+LANGUAGE & SAFETY RULES:
+- Pure spoken Hindi in Devanagari ONLY. No Roman letters, no digits, no emojis, no quotes, no brackets.
+- Short, natural spoken sentences (<= 18 words per sentence).
+- Never promise a cure ("इलाज", "100%", "गारंटी" forbidden). Always say "उपयोगी/सहायक माना गया है" and "योग्य वैद्य की देखरेख में".
+- Avoid repeating these hooks:
 {avoid}
 
-COMPLETE FACTS (cover all of these):
+VYADHI FACTS (use ONLY these):
 {json.dumps(facts, ensure_ascii=False, indent=1)}
 
 Return strictly valid JSON:
 {{
-  "hook_text": "punchy hook question in Devanagari (max 10 words)",
+  "hook_text": "punchy 5-9 word patient-case banner in Devanagari",
   "bgm": "calm|warm|bright|mystic",
-  "telegram_caption": "2-line Hindi summary of this complete video",
+  "telegram_caption": "2-line engaging Hindi summary of this clinic case study",
   "lines": [
-    {{"who": "chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "<card_key>", "tone": "hook|curious|excited|warm|calm|serious|warning"}}
+    {{"who": "patient|chhatra|chhatra2|chhatri|vaid", "text": "...", "card": "intro|nidan|samprapti|lakshan|chikitsa|pathya|apathya|", "tone": "hook|curious|excited|warm|calm|serious|warning"}}
   ]
 }}
 """.strip()

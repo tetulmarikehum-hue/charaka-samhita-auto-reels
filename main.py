@@ -71,6 +71,7 @@ VOICES = {
     "chhatra": (os.getenv("TTS_VOICE_CHHATRA", "hi-IN-MadhurNeural"), "+5%", "+14Hz"),
     "chhatra2": (os.getenv("TTS_VOICE_CHHATRA2", "hi-IN-MadhurNeural"), "+3%", "+8Hz"),
     "chhatri": (os.getenv("TTS_VOICE_CHHATRI", "hi-IN-SwaraNeural"), "+4%", "+2Hz"),
+    "patient": (os.getenv("TTS_VOICE_PATIENT", "hi-IN-MadhurNeural"), "+1%", "-6Hz"),
 }
 # AI Voice Director prosody offsets: (rate_delta_pct, pitch_delta_hz)
 TONE_PROSODY = {
@@ -653,15 +654,18 @@ Available board card keys (use these in "card"): {card_keys}
 Task: write a COMPLETE, IN-DEPTH classroom teaching session (no time limit — 14 to 26 lines) covering EVERY SINGLE fact in the drug data above.
 Speakers: "chhatra" (boy 1), "chhatra2" (boy 2, green shirt), "chhatri" (girl), "vaid" (senior teacher).
 
-STRUCTURE:
-1. chhatra: engaging hook question about this drug (card: intro).
-2. vaid: Hindi name, all key synonyms (पर्याय) and useful part (प्रयोज्यांग) (card: intro).
-3. vaid: identification (पहचान) if present in data (card: pehchan).
-4. vaid: complete Ras Panchak — रस, गुण, वीर्य, विपाक (card: panchak).
-5. chhatra2: curious question about its Karma (actions), followed by vaid explaining ALL Karma items clearly (cards: karma / karma_2).
-6. chhatra/chhatri: question about clinical uses (आमयिक प्रयोग), followed by vaid explaining ALL Aamik Prayog items (cards: prayog / prayog_2).
-7. vaid: ALL Visesh Yog (विशेष योग) formulations in the data (cards: yog / yog_2).
-8. vaid: catchy memory trick / recap at the end. (Do NOT mention YouTube or app — that CTA is added automatically at the end.)
+STRUCTURE (Complete 90-120s Dravyaguna Lecture — NO facts skipped, lively ping-pong!):
+1. chhatra: SCROLL-STOPPING curiosity hook about THIS drug using a surprising synonym, test, or everyday contrast (card: intro). Example style: "रुकिए गुरुजी, इसे ... क्यों कहा जाता है?"
+2. vaid: Hindi name, identification (पहचान), and useful part (प्रयोज्यांग) in natural story-like Hindi (card: pehchan).
+3. vaid: ALL key synonyms (पर्याय) from the data (card: intro).
+4. chhatra2: excited curiosity nudge asking for full Ras Panchak & Karma (card: panchak).
+5. vaid: complete Ras Panchak — रस, गुण, वीर्य, विपाक — plus dosha karma (card: panchak).
+6. vaid: ALL Karma actions clearly in natural flowing sentences (cards: karma / karma_2).
+7. chhatri: enthusiastic reaction asking about clinical uses (आमयिक प्रयोग) & famous formulations (योग) (card: prayog).
+8. vaid: ALL Aamik Prayog items clearly without skipping any (cards: prayog / prayog_2).
+9. chhatri: quick follow-up asking for the famous yog (card: yog).
+10. vaid: ALL Visesh Yog formulations from the data (cards: yog / yog_2).
+11. vaid: catchy rhyming MEMORY TRICK + direct interactive comment question (e.g., "क्या आपने कभी इसका उपयोग किया है? कमेंट में हाँ या ना ज़रूर लिखें!"). (Educational disclaimer + YouTube/App CTA is added automatically at the end.)
 
 LANGUAGE RULES:
 - Pure spoken Hindi in Devanagari ONLY. No Roman letters, no digits, no emojis, no quotes, no brackets.
@@ -1268,6 +1272,7 @@ def _render_variant(
     board_pic: Image.Image,
     app_imgs: list[Image.Image],
     variant: int,
+    patient_id: str = "",
 ) -> tuple[Path, float]:
     is_highlight = (kind == "highlight")
     print(f"\n--- Rendering {kind.upper()} ({reel_type}: {topic_name}) ---")
@@ -1321,7 +1326,7 @@ def _render_variant(
         title_layer=V.make_title(re.sub(r"\s*-\s*", " - ", title_hi), title_sub, title_family),
         hook_layer=V.make_hook_banner(dialogue["hook_text"]), cards=card_imgs,
         cta_images=app_imgs or [board_pic], cta_card=cta_card, cta_start=timeline[-1][1],
-        brand=brand,
+        brand=brand, patient_id=patient_id,
     )
 
     out_video = WORK_DIR / f"reel_{topic_key}_{kind}.mp4"
@@ -1438,12 +1443,12 @@ def main() -> None:
     variant = len(history["made"])
     print(f"Look #{variant % len(animator.LOOKS)} ({animator.look_for(variant)['bg']})")
 
+    # Always produce the COMPLETE, zero-facts-skipped Full Video by default
+    # (matches Shatavari complete sample & Shvasa mini-clinic full case study).
     if VIDEO_MODE in ("highlight", "full"):
         kinds = [VIDEO_MODE]
-    elif reel_type == "vyadhi":
-        kinds = ["highlight", "full"]
     else:
-        kinds = ["highlight"]
+        kinds = ["full"]
     produced = []
 
     for kind in kinds:
@@ -1471,6 +1476,7 @@ def main() -> None:
             title_hi=title_hi, title_sub=title_sub, title_family=title_family,
             cards=cards, dialogue=dialogue, cta_text=cta,
             board_pic=board_pic, app_imgs=app_imgs, variant=variant,
+            patient_id=(f"patient_{idx % 6}" if reel_type == "vyadhi" else ""),
         )
         produced.append((kind, out_video, dialogue))
 

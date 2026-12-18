@@ -757,19 +757,6 @@
       "isHidden": false
     },
     {
-      "id": "ayush_gk_chapter_01_0060",
-      "question": "Who was the first Minister of State for AYUSH Ministry?",
-      "options": {
-        "A": "Sarbananda Sonowal",
-        "B": "Shripad Naik",
-        "C": "Prataprao Jadhav",
-        "D": "Mansukh Mandaviya"
-      },
-      "correctAnswer": "B",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
       "id": "ayush_gk_chapter_01_0061",
       "question": "Current Minister of State for Ministry of AYUSH mentioned is:",
       "options": {
@@ -907,19 +894,6 @@
         "B": "Secretary of AYUSH Ministry",
         "C": "DG CCRAS",
         "D": "Prime Minister"
-      },
-      "correctAnswer": "B",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
-      "id": "ayush_gk_chapter_01_0072",
-      "question": "The research activities of CCRAS include DMPCL. What does D stand for?",
-      "options": {
-        "A": "Documentation",
-        "B": "Drug Standardization",
-        "C": "Development",
-        "D": "Diagnosis"
       },
       "correctAnswer": "B",
       "explanation": "",
@@ -1843,32 +1817,6 @@
         "B": "Diabetes",
         "C": "Malaria",
         "D": "Asthma"
-      },
-      "correctAnswer": "A",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
-      "id": "ayush_gk_chapter_01_0144",
-      "question": "Components of Ayushman 8 include:",
-      "options": {
-        "A": "Centella asiatica and Bacopa monnieri",
-        "B": "Saptaparna and Kutki",
-        "C": "Karvellaka and Gudmara",
-        "D": "Nimba only"
-      },
-      "correctAnswer": "A",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
-      "id": "ayush_gk_chapter_01_0145",
-      "question": "Ayush SG is for:",
-      "options": {
-        "A": "Rheumatoid Arthritis",
-        "B": "Diabetes",
-        "C": "Malaria",
-        "D": "Epilepsy"
       },
       "correctAnswer": "A",
       "explanation": "",

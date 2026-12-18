@@ -282,9 +282,27 @@ CAST = {
 }
 
 
+# 6 rotating Patient archetypes (5th character for Vyadhi Mini-Clinic Case Studies)
+PATIENTS = {
+    "patient_0": dict(kind="boy", skin=(212, 165, 128, 255), hair=(32, 24, 20, 255), beard=False,
+                      cloth=(46, 125, 130, 255), accent=(235, 198, 110, 255), glasses=False, standing=True),
+    "patient_1": dict(kind="boy", skin=(188, 136, 98, 255), hair=(48, 40, 38, 255), beard=True,
+                      cloth=(168, 92, 54, 255), accent=(242, 212, 140, 255), glasses=True, standing=True),
+    "patient_2": dict(kind="girl", skin=(214, 166, 126, 255), hair=(28, 20, 22, 255), beard=False,
+                      cloth=(142, 46, 78, 255), accent=(248, 208, 92, 255), glasses=False, standing=True),
+    "patient_3": dict(kind="vaid", skin=(202, 152, 116, 255), hair=(232, 232, 226, 255), beard=True,
+                      cloth=(116, 124, 88, 255), accent=(235, 220, 185, 255), glasses=True, standing=True),
+    "patient_4": dict(kind="girl", skin=(222, 178, 142, 255), hair=(40, 26, 22, 255), beard=False,
+                      cloth=(108, 76, 152, 255), accent=(245, 214, 125, 255), glasses=False, standing=True),
+    "patient_5": dict(kind="boy", skin=(196, 146, 108, 255), hair=(26, 22, 20, 255), beard=True,
+                      cloth=(188, 142, 48, 255), accent=(250, 238, 200, 255), glasses=False, standing=True),
+}
+
+
 def build_all(out: Path = OUT) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    for name, c in CAST.items():
+    roster = {**CAST, **PATIENTS}
+    for name, c in roster.items():
         head_sprite(c["kind"], c["skin"], c["hair"], c["beard"]).save(out / f"{name}_head.png")
         # eyes with slight look variants (center is default)
         eyes_sprite(True, glasses=c["glasses"], look_x=0).save(out / f"{name}_eyes_open.png")

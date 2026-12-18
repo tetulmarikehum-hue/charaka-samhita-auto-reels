@@ -163,18 +163,6 @@
       "explanation": ""
     },
     {
-      "id": "modern_chapter_01_health_programme_016",
-      "question": "The batch name printed on the cover page is:",
-      "options": {
-        "A": "आयुर्वेद संगम - रसायन बैच",
-        "B": "आयुर्वेद संगम - अधिकारी बैच",
-        "C": "आयुर्वेद संगम - स्वास्थ्य बैच",
-        "D": "आयुर्वेद पुस्तकालय - प्रवेश बैच"
-      },
-      "correctAnswer": "B",
-      "explanation": ""
-    },
-    {
       "id": "modern_chapter_01_health_programme_017",
       "question": "Dr. Vivek Tiwari has how many years of teaching experience as stated in the cover?",
       "options": {
@@ -979,18 +967,6 @@
       "explanation": ""
     },
     {
-      "id": "modern_chapter_01_health_programme_084",
-      "question": "Sudarshana Ghanavati dose is:",
-      "options": {
-        "A": "125 mg QID",
-        "B": "3-6 g TID",
-        "C": "2 g OD",
-        "D": "500 mg TID"
-      },
-      "correctAnswer": "D",
-      "explanation": ""
-    },
-    {
       "id": "modern_chapter_01_health_programme_085",
       "question": "Sudarshana Yoga is given with:",
       "options": {
@@ -1708,30 +1684,6 @@
         "D": "50 mg daily"
       },
       "correctAnswer": "D",
-      "explanation": ""
-    },
-    {
-      "id": "modern_chapter_01_health_programme_147",
-      "question": "PB leprosy - Rifampicin dose for an adult is:",
-      "options": {
-        "A": "450 mg once monthly",
-        "B": "300 mg once monthly",
-        "C": "600 mg once monthly (supervised)",
-        "D": "600 mg daily"
-      },
-      "correctAnswer": "C",
-      "explanation": ""
-    },
-    {
-      "id": "modern_chapter_01_health_programme_148",
-      "question": "PB leprosy - Rifampicin dose for a child (10-14 years) is:",
-      "options": {
-        "A": "600 mg once monthly",
-        "B": "450 mg once monthly (under supervision)",
-        "C": "300 mg once monthly",
-        "D": "50 mg daily"
-      },
-      "correctAnswer": "B",
       "explanation": ""
     }
   ]

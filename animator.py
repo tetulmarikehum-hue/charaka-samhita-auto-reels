@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 import visuals as V
-from characters import CAST
+from characters import CAST, PATIENTS
 
 FPS = 24
 W, H = V.W, V.H
@@ -167,7 +167,7 @@ class Rig:
 
     def __init__(self, name: str, scale: float):
         self.name, self.s = name, scale
-        c = CAST[name]
+        c = CAST.get(name) or PATIENTS[name]
         self.standing = c["standing"]
         s = scale
         self.legs = _load(f"{name}_legs.png", s)
@@ -389,10 +389,12 @@ class Scene:
     cta_card: Image.Image
     cta_start: float = 1e9
     brand: str = "आयुर्वेद ऐप  |  द्रव्यगुण"
+    patient_id: str = ""
     variant: int = 0  # picks the prop layout + drifting effect, so every day's reel looks different
 
 
-CAPTION_COLORS = {"vaid": (255, 255, 255, 255), "chhatra": (255, 224, 90, 255), "chhatri": (255, 160, 205, 255), "chhatra2": (160, 240, 175, 255)}
+CAPTION_COLORS = {"vaid": (255, 255, 255, 255), "patient": (255, 195, 120, 255), "chhatra": (255, 224, 90, 255), "chhatri": (255, 160, 205, 255), "chhatra2": (160, 240, 175, 255)}
+PATIENT_POS = (335, 1275)
 BOARD_POS = (490, 340)
 TEACHER_POS = (250, 985)
 STUDENT_POS = {"chhatra": (190, 1650), "chhatri": (540, 1650), "chhatra2": (890, 1650)}
@@ -443,6 +445,7 @@ def make_warm_grade(w, h):
 def render_video(scene: Scene, audio_path: Path, out_video: Path, crf: int = 20) -> float:
     n_frames = int(math.ceil(scene.duration * FPS))
     teacher = Rig("vaid", 0.82)
+    patient_rig = Rig(scene.patient_id, 0.68) if (scene.patient_id and scene.patient_id in PATIENTS) else None
     students = {k: Rig(k, 0.55) for k in STUDENT_POS}
 
     bg = scene.background.convert("RGB").resize((W, H), Image.LANCZOS)
@@ -558,9 +561,15 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path, crf: int = 20)
         board_active = (who == "vaid" and not in_cta) or in_cta
         tp = teacher_pose(t, who == "vaid", a, e, board_active and who == "vaid", prev_act)
         prev_act = a if who == "vaid" else prev_act * 0.92
-        tp["mouth"] = mouth_state(e) if who == "vaid" else (5 if who in ("chhatra", "chhatri", "chhatra2") else 0)
+        tp["mouth"] = mouth_state(e) if who == "vaid" else (5 if who in ("chhatra", "chhatri", "chhatra2", "patient") else 0)
         tp["eyes"] = "closed" if blink(t, 0.0) else "open"
         teacher.draw(frame, TEACHER_POS[0], TEACHER_POS[1], tp)
+        if patient_rig is not None:
+            p_speaking = (who == "patient")
+            p_pose = student_pose(scene.patient_id, t, p_speaking, a, e, "cheer" if in_cta else ("talk" if p_speaking else "listen"))
+            p_pose["mouth"] = mouth_state(e) if p_speaking else (5 if in_cta else 0)
+            p_pose["eyes"] = "open" if p_speaking else ("closed" if blink(t, 1.3) else "open")
+            patient_rig.draw(frame, PATIENT_POS[0], PATIENT_POS[1], p_pose)
 
         for name, rig in students.items():
             speaking = who == name
