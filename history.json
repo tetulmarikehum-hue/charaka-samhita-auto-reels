@@ -1,7 +1,7 @@
 {
   "next_drug_index": 1,
-  "next_vyadhi_index": 0,
-  "last_topic_type": "drug",
+  "next_vyadhi_index": 1,
+  "last_topic_type": "vyadhi",
   "made": [
     {
       "type": "drug",
@@ -23,12 +23,20 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-19 09:35"
+    },
+    {
+      "type": "vyadhi",
+      "index": 0,
+      "topic": "पाण्डु रोग",
+      "mode": "next",
+      "utc": "2026-12-19 15:41"
     }
   ],
   "recent_hooks": [
     "ब्राह्मी की संपूर्ण जानकारी",
     "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत के अनुसार, निम्नलिखित में से कौन-सा ‘कर्बुरा जलौका’ ",
-    "AYUSH GK & Health Programme Quiz (5 Qs): पातञ्जल योगसूत्र के समाधिपाद में कितने सूत्र वर्णित हैं?"
+    "AYUSH GK & Health Programme Quiz (5 Qs): पातञ्जल योगसूत्र के समाधिपाद में कितने सूत्र वर्णित हैं?",
+    "पाण्डु रोग की संपूर्ण शास्त्रीय जानकारी।"
   ],
   "used_mcq_ids": [
     "ayush_gk_chapter_01_0015",
