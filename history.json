@@ -16,17 +16,30 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-18 19:13"
+    },
+    {
+      "type": "mcq",
+      "index": 2,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-19 09:35"
     }
   ],
   "recent_hooks": [
     "ब्राह्मी की संपूर्ण जानकारी",
-    "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत के अनुसार, निम्नलिखित में से कौन-सा ‘कर्बुरा जलौका’ "
+    "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत के अनुसार, निम्नलिखित में से कौन-सा ‘कर्बुरा जलौका’ ",
+    "AYUSH GK & Health Programme Quiz (5 Qs): पातञ्जल योगसूत्र के समाधिपाद में कितने सूत्र वर्णित हैं?"
   ],
   "used_mcq_ids": [
-    "aiapget_2021_094",
+    "ayush_gk_chapter_01_0015",
     "modern_chapter_01_health_programme_089",
+    "aiapget_2023_050",
+    "ayush_gk_chapter_01_0086",
+    "aiapget_2021_094",
+    "aiapget_2021_066",
     "aiapget_2023_058",
-    "aiapget_2021_120",
-    "ayush_gk_chapter_01_0015"
+    "aiapget_2025_072",
+    "modern_chapter_01_health_programme_132",
+    "aiapget_2021_120"
   ]
 }
