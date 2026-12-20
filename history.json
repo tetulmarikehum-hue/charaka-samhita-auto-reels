@@ -2,9 +2,23 @@
   "next_drug_index": 0,
   "next_vyadhi_index": 0,
   "last_topic_type": "vyadhi",
-  "mcq_day": 2,
-  "last_mcq_bonus": "gk",
-  "made": [],
-  "recent_hooks": [],
-  "used_mcq_ids": []
+  "mcq_day": 3,
+  "last_mcq_bonus": "health",
+  "made": [
+    {
+      "type": "mcq",
+      "index": 1,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-20 09:41"
+    }
+  ],
+  "recent_hooks": [
+    "AIAPGET Challenge Day 2 (3 Qs): जैंथोप्रोटीक अभिक्रिया (Xanthoproteic reaction) किस विषाक्तत"
+  ],
+  "used_mcq_ids": [
+    "aiapget_2021_041",
+    "aiapget_2025_023",
+    "modern_chapter_01_health_programme_043"
+  ]
 }
