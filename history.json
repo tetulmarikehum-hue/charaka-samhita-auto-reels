@@ -1,66 +1,10 @@
 {
-  "next_drug_index": 1,
-  "next_vyadhi_index": 1,
+  "next_drug_index": 0,
+  "next_vyadhi_index": 0,
   "last_topic_type": "vyadhi",
-  "made": [
-    {
-      "type": "drug",
-      "index": 0,
-      "topic": "ब्राह्मी",
-      "mode": "next",
-      "utc": "2026-12-18 16:32"
-    },
-    {
-      "type": "mcq",
-      "index": 1,
-      "topic": "AIAPGET+Health MCQ",
-      "mode": "next",
-      "utc": "2026-12-18 19:13"
-    },
-    {
-      "type": "mcq",
-      "index": 2,
-      "topic": "AIAPGET+Health MCQ",
-      "mode": "next",
-      "utc": "2026-12-19 09:35"
-    },
-    {
-      "type": "vyadhi",
-      "index": 0,
-      "topic": "पाण्डु रोग",
-      "mode": "next",
-      "utc": "2026-12-19 15:41"
-    },
-    {
-      "type": "mcq",
-      "index": 4,
-      "topic": "AIAPGET+Health MCQ",
-      "mode": "next",
-      "utc": "2026-12-19 18:44"
-    }
-  ],
-  "recent_hooks": [
-    "ब्राह्मी की संपूर्ण जानकारी",
-    "AYUSH GK & Health Programme Quiz (5 Qs): सुश्रुत के अनुसार, निम्नलिखित में से कौन-सा ‘कर्बुरा जलौका’ ",
-    "AYUSH GK & Health Programme Quiz (5 Qs): पातञ्जल योगसूत्र के समाधिपाद में कितने सूत्र वर्णित हैं?",
-    "पाण्डु रोग की संपूर्ण शास्त्रीय जानकारी।",
-    "AYUSH GK & Health Programme Quiz (5 Qs): हृद्विशोधन में 'हेम चूर्ण' की मात्रा होती है:"
-  ],
-  "used_mcq_ids": [
-    "ayush_gk_chapter_01_0017",
-    "aiapget_2025_072",
-    "modern_chapter_01_health_programme_132",
-    "aiapget_2021_094",
-    "modern_chapter_01_health_programme_073",
-    "modern_chapter_01_health_programme_089",
-    "aiapget_2021_066",
-    "aiapget_2023_114",
-    "ayush_gk_chapter_01_0086",
-    "aiapget_2021_120",
-    "aiapget_2023_075",
-    "aiapget_2021_067",
-    "aiapget_2023_058",
-    "aiapget_2023_050",
-    "ayush_gk_chapter_01_0015"
-  ]
+  "mcq_day": 2,
+  "last_mcq_bonus": "gk",
+  "made": [],
+  "recent_hooks": [],
+  "used_mcq_ids": []
 }

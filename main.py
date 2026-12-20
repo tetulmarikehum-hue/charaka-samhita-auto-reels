@@ -1384,8 +1384,9 @@ def main() -> None:
     if reel_type == "mcq":
         history.setdefault("used_mcq_ids", [])
         aiapget_pool, gk_pool, health_pool = MCQ.load_mcq_pools(MCQ_DIR)
-        variant = len(history["made"])
-        questions = MCQ.pick_five_questions(aiapget_pool, gk_pool, health_pool, history, seed=variant + int(time.time()) % 10000)
+        day_num = int(history.get("mcq_day", 1))
+        variant = day_num - 1
+        questions = MCQ.pick_five_questions(aiapget_pool, gk_pool, health_pool, history, seed=day_num + int(time.time()) % 10000)
         out_video = WORK_DIR / f"reel_mcq_{variant}.mp4"
         t0 = time.time()
         duration, hook = MCQ.render_mcq_reel(
@@ -1402,8 +1403,14 @@ def main() -> None:
         if SKIP_DELIVERY:
             print("Dry run: skipping Telegram and history.")
             return
-        q_summary = "3 AIAPGET + 1 AYUSH GK + 1 Health Programme MCQ (3s timer + answer reveal)"
-        caption = _build_caption("mcq", "highlight", "AIAPGET, AYUSH GK & Health Quiz (5 Qs)", q_summary)
+        q3 = questions[-1]
+        q3_ans = str(q3.get("correctAnswer", "")).strip().upper()
+        q3_opt = str((q3.get("options") or {}).get(q3_ans, "")).strip()
+        q_summary = (
+            f"🎯 Day #{day_num} | 2 AIAPGET + 1 Bonus ({q3.get('_source','GK')})\n"
+            f"💬 Q3 Answer (Pin in Comments!): ({q3_ans}) {q3_opt}"
+        )
+        caption = _build_caption("mcq", "highlight", f"AIAPGET PYQ Challenge • Day #{day_num}", q_summary)
         send_to_telegram(out_video, caption)
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
         entry = {"type": "mcq", "index": variant, "topic": "AIAPGET+Health MCQ", "mode": mode, "utc": stamp}
@@ -1413,6 +1420,8 @@ def main() -> None:
         for q in questions:
             used_set.add(q["id"])
         history["used_mcq_ids"] = list(used_set)
+        history["mcq_day"] = day_num + 1
+        history["last_mcq_bonus"] = history.pop("_chosen_bonus_type", "gk")
         save_json(HISTORY_FILE, history)
         print("Updated history.json with MCQ IDs.")
         return

@@ -141,32 +141,33 @@ def pick_five_questions(
     history: dict,
     seed: int | None = None,
 ) -> list[dict]:
-    """Pick 3 unused AIAPGET + 1 unused AYUSH GK + 1 unused Health Programme question (5 total)."""
+    """Viral 3-Question format: 2 AIAPGET PYQs + 1 Bonus (AYUSH GK <-> Health Programme alt).
+
+    Q1: Easy warm-up (answer revealed)
+    Q2: Tricky AIAPGET PYQ (student wrong, answer revealed)
+    Q3: Bonus Comment-Trap (answer HIDDEN in video -> viewer comments & follows!)
+    """
     used = set(history.get("used_mcq_ids") or [])
     rng = random.Random(seed)
 
     avail_a = [q for q in aiapget_pool if q["id"] not in used]
-    if len(avail_a) < 3:
+    if len(avail_a) < 2:
         a_ids = {q["id"] for q in aiapget_pool}
         used -= a_ids
         avail_a = list(aiapget_pool)
 
-    avail_g = [q for q in gk_pool if q["id"] not in used]
-    if not avail_g:
-        g_ids = {q["id"] for q in gk_pool}
-        used -= g_ids
-        avail_g = list(gk_pool)
+    last_bonus = str(history.get("last_mcq_bonus") or "health").lower()
+    use_gk = (last_bonus != "gk")
+    bonus_pool = gk_pool if use_gk else health_pool
+    avail_b = [q for q in bonus_pool if q["id"] not in used]
+    if not avail_b:
+        alt_pool = health_pool if use_gk else gk_pool
+        avail_b = [q for q in alt_pool if q["id"] not in used] or list(bonus_pool)
 
-    avail_h = [q for q in health_pool if q["id"] not in used]
-    if not avail_h:
-        h_ids = {q["id"] for q in health_pool}
-        used -= h_ids
-        avail_h = list(health_pool)
-
-    chosen_a = rng.sample(avail_a, min(3, len(avail_a)))
-    chosen_g = rng.sample(avail_g, 1)
-    chosen_h = rng.sample(avail_h, 1)
-    return chosen_a[:3] + chosen_g + chosen_h
+    chosen_a = rng.sample(avail_a, min(2, len(avail_a)))
+    chosen_b = rng.sample(avail_b, 1)
+    history["_chosen_bonus_type"] = "gk" if use_gk else "health"
+    return chosen_a[:2] + chosen_b
 
 
 # ---------------------------------------------------------------------------
@@ -710,9 +711,9 @@ def _make_cta_frame(bg: Image.Image, th: dict) -> Image.Image:
     frame = bg.copy()
     draw = ImageDraw.Draw(frame)
     draw.rounded_rectangle([64, 240, W - 64, 1640], radius=36, fill=th["card_bg"], outline=(*th["gold"], 210), width=4)
-    _draw_mixed_line(draw, (64, 305), "आपका स्कोर क्या रहा?", 50, th["gold"], bold=True, center_w=W - 128)
-    _draw_mixed_line(draw, (64, 390), "5 में से कितने प्रश्न सही हुए,", 38, (248, 250, 252), bold=True, center_w=W - 128)
-    _draw_mixed_line(draw, (64, 448), "कमेंट में ज़रूर लिखें!", 40, th["accent"], bold=True, center_w=W - 128)
+    _draw_mixed_line(draw, (64, 305), "Q3 का जवाब कमेंट में लिखें!", 46, th["gold"], bold=True, center_w=W - 128)
+    _draw_mixed_line(draw, (64, 390), "सही उत्तर पिन कमेंट में मिलेगा!", 36, (248, 250, 252), bold=True, center_w=W - 128)
+    _draw_mixed_line(draw, (64, 448), "Daily PYQ के लिए Follow करें!", 38, th["accent"], bold=True, center_w=W - 128)
 
     # Showcase Ayurveda App screenshots if available
     app_dir = Path(__file__).parent / "assets" / "app"
@@ -789,8 +790,7 @@ def render_mcq_reel(
     rng = random.Random(variant + 101)
 
     students = ["chhatra", "chhatri", "chhatra2"]
-    right_flags = [True, False, False, True, False]
-    rng.shuffle(right_flags)
+    right_flags = [True, False, False]  # Q1 right, Q2 wrong, Q3 unanswered comment-trap
 
     chunks: list[np.ndarray] = []
     sfx_events: list[tuple[float, str, float]] = [(0.05, "whoosh", 0.45)]
@@ -799,10 +799,11 @@ def render_mcq_reel(
     lead = np.zeros(int(sr * 0.25), dtype=np.float32)
     chunks.append(lead)
     cur_t = len(lead) / sr
+    day_num = int(variant) + 1
     intro_hook = rng.choice([
-        "रुकिए! आज के पाँचों आयुर्वेद सवालों में से कितने सही कर पाएंगे? अपना स्कोर कमेंट में ज़रूर लिखें!",
-        "आज का लाइव चैलेंज! तीन सेकंड में सही जवाब गेस करें और आख़िर में अपना स्कोर कमेंट करें!",
-        "क्या आप आज पाँच में से पाँच ला सकते हैं? चलिए पहला सवाल देखते हैं!",
+        f"AIAPGET चैलेंज डे {day_num}! तीन में से दो भी सही कर दिए तो तैयारी पक्की है। आख़िरी सवाल का जवाब आपको देना है!",
+        f"डे {day_num} लाइव क्विज़! क्या आप आज के तीनों सवाल क्रैक कर पाएंगे? तीसरे सवाल का जवाब कमेंट में लिखना है!",
+        f"रुकिए! डे {day_num} का सबसे बड़ा टेस्ट। पहले दो के जवाब यहाँ मिलेंगे, और तीसरा सवाल आपके लिए चैलेंज है!",
     ])
     intro_wav = speak_fn(intro_hook, "vaid", work_dir / "mcq_intro.mp3", 14, "hook")
     sfx_events.append((cur_t + 0.02, "rise", 0.45))
@@ -851,10 +852,17 @@ def render_mcq_reel(
             stu_bubble = f"{_WHO_LABELS[stu_who]}: शायद विकल्प {stu_pick}?"
             guru_bubble = f"गुरुजी: गलत! सही उत्तर विकल्प {ans_key}"
 
+        is_bonus_trap = (idx == len(questions) - 1)
+        if is_bonus_trap:
+            stu_speech = "गुरुजी, ये तो बहुत पेचीदा सवाल है! आप इसका जवाब न बताएँ, दर्शक बताएँगे।"
+            guru_speech = "बिल्कुल! इस तीसरे सवाल का सही जवाब सिर्फ़ कमेंट में लिखें। सही उत्तर पिन कमेंट में मिलेगा। रोज़ाना प्रैक्टिस के लिए अभी फॉलो करें!"
+            stu_bubble = "चैलेंज सवाल! अपना जवाब गेस करें 👇"
+            guru_bubble = "सही जवाब कमेंट में लिखें! (Pinned Comment)"
+
         q_speech = _tts_friendly(f"प्रश्न {q_num}. {q['question']}")
-        q_wav = speak_fn(q_speech, "vaid", work_dir / f"mcq_q_{idx}.mp3", 12, "warm")
-        s_wav = speak_fn(stu_speech, stu_who, work_dir / f"mcq_s_{idx}.mp3", 12, "curious")
-        g_wav = speak_fn(guru_speech, "vaid", work_dir / f"mcq_g_{idx}.mp3", 12, "bright" if is_right else "serious")
+        q_wav = speak_fn(q_speech, "vaid", work_dir / f"mcq_q_{idx}.mp3", 14, "warm")
+        s_wav = speak_fn(stu_speech, stu_who, work_dir / f"mcq_s_{idx}.mp3", 14, "curious")
+        g_wav = speak_fn(guru_speech, "vaid", work_dir / f"mcq_g_{idx}.mp3", 14, "hook" if is_bonus_trap else ("bright" if is_right else "serious"))
 
         read_start = cur_t
         sfx_events.append((read_start + 0.02, "pop", 0.35))
@@ -908,7 +916,7 @@ def render_mcq_reel(
     # CTA outro (explicitly mentions YouTube subscribe + Play Store Ayurveda App download!)
     cta_start = cur_t
     cta_wav = speak_fn(
-        "पाँच में से कितने सही हुए, कमेंट में ज़रूर लिखें! रोज़ाना क्विज़ और नोट्स के लिए यूट्यूब चैनल सब्सक्राइब करें और प्ले स्टोर से आयुर्वेद ऐप डाउनलोड करें।",
+        "अपना Q3 उत्तर और स्कोर कमेंट में ज़रूर लिखें! रोज़ाना AIAPGET प्रैक्टिस के लिए फॉलो करें, और फ्री नोट्स के लिए आयुर्वेद ऐप डाउनलोड करें।",
         "vaid",
         work_dir / "mcq_cta.mp3",
         10,
@@ -947,11 +955,13 @@ def render_mcq_reel(
         for i, q in enumerate(questions)
     ]
     guess_bases = [
-        _draw_question_base(bg, th, q, i, len(questions), score=q_timelines[i].score_before, mode="student_guess", picked_key=q_timelines[i].student_pick)
+        _draw_question_base(bg, th, q, i, len(questions), score=q_timelines[i].score_before, mode="neutral" if i == len(questions) - 1 else "student_guess", picked_key="" if i == len(questions) - 1 else q_timelines[i].student_pick)
         for i, q in enumerate(questions)
     ]
     reveal_bases = [
-        _draw_question_base(bg, th, q, i, len(questions), score=q_timelines[i].score_after, mode="reveal", picked_key=q_timelines[i].student_pick)
+        _draw_question_base(bg, th, q, i, len(questions), score=q_timelines[i].score_after,
+                            mode="neutral" if i == len(questions) - 1 else "reveal",
+                            picked_key="" if i == len(questions) - 1 else q_timelines[i].student_pick)
         for i, q in enumerate(questions)
     ]
     cta_bytes = _make_cta_frame(bg, th).convert("RGB").tobytes()
@@ -1013,5 +1023,5 @@ def render_mcq_reel(
         if rc != 0:
             raise RuntimeError(f"ffmpeg failed with exit code {rc}")
 
-    hook = f"AYUSH GK & Health Programme Quiz (5 Qs): {questions[0]['question'][:60]}"
+    hook = f"AIAPGET Challenge Day {day_num} (3 Qs): {questions[0]['question'][:60]}"
     return duration, hook

@@ -367,19 +367,6 @@
       "isHidden": false
     },
     {
-      "id": "aiapget_2023_050",
-      "question": "पातञ्जल योगसूत्र के समाधिपाद में कितने सूत्र वर्णित हैं?",
-      "options": {
-        "A": "51",
-        "B": "55",
-        "C": "34",
-        "D": "60"
-      },
-      "correctAnswer": "A",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
       "id": "aiapget_2023_055",
       "question": "चरक के अनुसार \"स्नेहनं स्वेदनं बस्तिः...\" यह किसके संदर्भ में कहा गया है?",
       "options": {
@@ -402,19 +389,6 @@
         "D": "प्रोलैक्टिन (Prolactin) हार्मोन"
       },
       "correctAnswer": "B",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
-      "id": "aiapget_2023_058",
-      "question": "'जातहारिणी' का वर्णन काश्यप संहिता के किस स्थान में किया गया है?",
-      "options": {
-        "A": "इन्द्रिय स्थान",
-        "B": "सिद्धि स्थान",
-        "C": "कल्प स्थान",
-        "D": "शारीर स्थान"
-      },
-      "correctAnswer": "C",
       "explanation": "",
       "isHidden": false
     },
@@ -491,19 +465,6 @@
         "B": "सर्पि",
         "C": "मधु",
         "D": "क्षीर"
-      },
-      "correctAnswer": "A",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
-      "id": "aiapget_2023_075",
-      "question": "हृद्विशोधन में 'हेम चूर्ण' की मात्रा होती है:",
-      "options": {
-        "A": "शाण प्रमाण",
-        "B": "धरण प्रमाण",
-        "C": "कर्ष प्रमाण",
-        "D": "अर्ध कर्ष प्रमाण"
       },
       "correctAnswer": "A",
       "explanation": "",
@@ -753,19 +714,6 @@
         "D": "प्रयोगशाला के पशु (Laboratory animals)"
       },
       "correctAnswer": "A",
-      "explanation": "",
-      "isHidden": false
-    },
-    {
-      "id": "aiapget_2023_114",
-      "question": "पोस्ट-मार्केटिंग निगरानी (Post-marketing surveillance) नैदानिक परीक्षण के किस चरण में की जाती है?",
-      "options": {
-        "A": "फेज - I (Phase - I)",
-        "B": "फेज - II (Phase - II)",
-        "C": "फेज - III (Phase - III)",
-        "D": "फेज - IV (Phase - IV)"
-      },
-      "correctAnswer": "D",
       "explanation": "",
       "isHidden": false
     },
