@@ -419,9 +419,11 @@ Task: write a short classroom scene for a vertical reel. A vaid (teacher) teache
 The viewers are Ayurveda students and learners. The reel must make them WANT to listen to the end.
 
 STRUCTURE (8 to 10 snappy lines, 70 to 98 words in total — FAST PING-PONG, HIGH RETENTION):
-1. chhatra: a SCROLL-STOPPING HOOK (6 to 12 words) using a curiosity gap, myth-buster, or everyday relatable contrast
-   from THIS drug's real data (an identification test, kitchen/daily connection, strange synonym, or surprising karma).
-   Start strong! Examples: "गुरुजी, क्या सच में ये आम चीज़ इतनी ख़ास मानी जाती है?" or "रुकिए गुरुजी, इसकी असली पहचान कैसे करें?"
+1. chhatra: a SCROLL-STOPPING SPOKEN HOOK right at the start (NO greeting like "नमस्ते" or "आज हम पढ़ेंगे"!).
+   ALWAYS follow this proven high-retention curiosity formula using THIS drug's real synonyms + main karma from the data:
+   - Example style: "ग्रंथों में सरस्वती और वयस्था नाम से प्रसिद्ध ब्राह्मी को मेध्य रसायन क्यों कहा गया है?"
+   - Or: "ग्रंथों में [पर्याय 1] और [पर्याय 2] नाम से प्रसिद्ध [द्रव्य] को [मुख्य कर्म] क्यों कहा गया है?"
+   Keep it natural, dramatic, and easy to speak aloud (one crisp question, <= 18 words).
 2. vaid: drops a crisp 1-line twist that rewards the hook and makes viewers keep watching (card "intro" or "pehchan").
 3. chhatra2: quick curious nudge (4 to 8 words) keeping the pace lively — e.g. "अरे वाह! इसके गुण और रस क्या हैं?"
 4. vaid: smooth flowing ras, guna, virya, vipak (card "panchak").
@@ -460,6 +462,36 @@ Return strictly valid JSON with exactly these keys:
 """
 
 
+
+def build_dravya_hook_line(drug: dict) -> str:
+    """High-retention spoken opener in the proven Grantha-synonym + main-karma curiosity format."""
+    name = spoken_name(drug)
+    syns = [
+        re.sub(r"\s*\([^)]*\)", "", str(x)).strip()
+        for x in (drug.get("synonyms") or [])
+        if str(x).strip()
+    ]
+    syns = [s for s in syns if s and s != name and name not in s and not re.search(r"[A-Za-z]", s)]
+    karmas = [
+        re.sub(r"\s*\([^)]*\)", "", str(k)).strip()
+        for k in (drug.get("karma") or [])
+        if str(k).strip()
+    ]
+    karmas = [k for k in karmas if k and "शामक" not in k and "नाशक" not in k and not re.search(r"[A-Za-z]", k)]
+    if not karmas:
+        karmas = [
+            re.sub(r"\s*\([^)]*\)", "", str(k)).strip()
+            for k in (drug.get("karma") or [])
+            if str(k).strip() and not re.search(r"[A-Za-z]", str(k))
+        ]
+    main_karma = karmas[0] if karmas else "इतना ख़ास"
+    if len(syns) >= 2:
+        return f"ग्रंथों में {syns[0]} और {syns[1]} नाम से प्रसिद्ध {name} को {main_karma} क्यों कहा गया है?"
+    if len(syns) == 1:
+        return f"ग्रंथों में {syns[0]} नाम से प्रसिद्ध {name} को {main_karma} क्यों कहा गया है?"
+    return f"आख़िर ग्रंथों में {name} को {main_karma} क्यों कहा गया है?"
+
+
 def template_dialogue(drug: dict, cards: dict) -> dict:
     """Facts-only fallback script built straight from the data, used if the LLM is down or keeps failing."""
     name = spoken_name(drug)
@@ -475,7 +507,7 @@ def template_dialogue(drug: dict, cards: dict) -> dict:
         lines.append({"who": who, "text": text, "card": card if card in cards else ""})
 
     ident = drug.get("identification")
-    add("chhatra", f"गुरुजी, द्रव्यगुण में {name} इतना ख़ास क्यों माना गया है?", "intro")
+    add("chhatra", build_dravya_hook_line(drug), "intro")
     syn = [x for x in drug.get("synonyms", []) if x.strip() and x.strip() not in name][:3]
     add("vaid", f"शाबाश! {name} को {_join(syn)} नामों से भी जाना जाता है।" if syn else f"शाबाश! आज हम {name} को समझेंगे।", "intro")
     if ident:
@@ -655,7 +687,11 @@ Task: write a COMPLETE, IN-DEPTH classroom teaching session (no time limit — 1
 Speakers: "chhatra" (boy 1), "chhatra2" (boy 2, green shirt), "chhatri" (girl), "vaid" (senior teacher).
 
 STRUCTURE (Complete 90-120s Dravyaguna Lecture — NO facts skipped, lively ping-pong!):
-1. chhatra: SCROLL-STOPPING curiosity hook about THIS drug using a surprising synonym, test, or everyday contrast (card: intro). Example style: "रुकिए गुरुजी, इसे ... क्यों कहा जाता है?"
+1. chhatra: SCROLL-STOPPING SPOKEN HOOK right in line 1 (NO "नमस्ते" / "आज विस्तार से बताइए" opener!).
+   ALWAYS use the proven Grantha-synonym + main-karma curiosity formula from THIS drug's real data (card: intro):
+   - Winning example: "ग्रंथों में सरस्वती और वयस्था नाम से प्रसिद्ध ब्राह्मी को मेध्य रसायन क्यों कहा गया है?"
+   - Pattern: "ग्रंथों में [दो प्रमुख पर्याय] नाम से प्रसिद्ध [द्रव्य नाम] को [प्रमुख कर्म] क्यों कहा गया है?"
+   Start the video DIRECTLY with this question spoken clearly and energetically.
 2. vaid: Hindi name, identification (पहचान), and useful part (प्रयोज्यांग) in natural story-like Hindi (card: pehchan).
 3. vaid: ALL key synonyms (पर्याय) from the data (card: intro).
 4. chhatra2: excited curiosity nudge asking for full Ras Panchak & Karma (card: panchak).
@@ -703,7 +739,7 @@ def template_full_dialogue(drug: dict, cards: dict) -> dict:
             return
         lines.append({"who": who, "text": text, "card": card if card in cards else ""})
 
-    add("chhatra", f"गुरुजी, आज {name} के बारे में पूरी और विस्तृत जानकारी समझाइए।", "intro")
+    add("chhatra", build_dravya_hook_line(drug), "intro")
     syn = [x for x in drug.get("synonyms", []) if x.strip() and x.strip() not in name]
     proj = _join(drug.get("projyang", []))
     intro_msg = f"बहुत बढ़िया, आज हम {name} का पूरा द्रव्यगुण अध्ययन करेंगे।"

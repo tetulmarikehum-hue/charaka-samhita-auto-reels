@@ -152,10 +152,10 @@ This is a TEASER / HIGHLIGHT reel to hook viewers so they watch the full video o
 
 CRITICAL RULES FOR THE HOOK (Line 1 + Banner):
 - MUST stop scrolling in 2 seconds using a MYTH-BUSTER, EVERYDAY MISTAKE, or SHOCKING REALIZATION.
-- Great hook angles:
-  * Everyday food/habit trap: "गुरुजी, क्या रोज़ की यही एक गलती {name} को बुलावा देती है?"
-  * Myth-buster: "गुरुजी, लोग कहते हैं {name} बस उम्र के साथ होता है, क्या ये सच है?"
-  * Hidden danger: "गुरुजी, {name} के शुरुआती संकेत हम अक्सर अनदेखा क्यों कर देते हैं?"
+- MANDATORY WINNING HOOK FORMULA (start the video DIRECTLY with this spoken question — NO "नमस्ते" or "आज हम पढ़ेंगे"!):
+  * Winning example: "चेहरा पीला पड़ना, थकान और कमज़ोरी — कहीं ये पाण्डु रोग के संकेत तो नहीं?"
+  * Symptom-curiosity pattern: "[2 से 3 मुख्य लक्षण] — कहीं ये {name} के संकेत तो नहीं?"
+  * Alternate myth/habit hook (only if symptoms aren't clear): "रोज़ की यही एक आदत — कहीं {name} की शुरुआत तो नहीं?"
 - NEVER start with "आइए आज पढ़ते हैं" or "लोगों में इसकी बात बहुत होती है".
 - hook_text banner MUST be <= 8 punchy Devanagari words!
 
@@ -192,6 +192,40 @@ Return JSON exactly:
 """.strip()
 
 
+
+def build_vyadhi_hook_line(v: dict) -> tuple[str, str]:
+    """High-retention spoken opener in the proven symptom-curiosity format: 'लक्षण 1, लक्षण 2 और लक्षण 3 — कहीं ये रोग के संकेत तो नहीं?'"""
+    name = spoken_vyadhi_name(v)
+    raw_syms: list[str] = []
+    for bt in (v.get("bheda_types") or []):
+        lak = str(bt.get("lakshan", "") or "")
+        for part in re.split(r"[,;/।]", lak):
+            p = re.sub(r"\([^)]*\)", "", part)
+            p = re.sub(r"[A-Za-z0-9]+", "", p).strip(" .:-")
+            if 1 <= len(p.split()) <= 3 and p not in raw_syms:
+                raw_syms.append(p)
+        if len(raw_syms) >= 3:
+            break
+    if len(raw_syms) < 2:
+        intro = str(v.get("introduction", "") or "")
+        for part in re.split(r"[,;/।]", intro):
+            p = re.sub(r"\([^)]*\)", "", part)
+            p = re.sub(r"[A-Za-z0-9]+", "", p).strip(" .:-")
+            if 1 <= len(p.split()) <= 3 and p not in raw_syms and name not in p:
+                raw_syms.append(p)
+            if len(raw_syms) >= 3:
+                break
+    syms = raw_syms[:3]
+    if len(syms) >= 3:
+        hook_q = f"{syms[0]}, {syms[1]} और {syms[2]} — कहीं ये {name} के संकेत तो नहीं?"
+    elif len(syms) == 2:
+        hook_q = f"{syms[0]} और {syms[1]} — कहीं ये {name} के संकेत तो नहीं?"
+    else:
+        hook_q = f"क्या ये आम लक्षण {name} के शुरुआती संकेत तो नहीं?"
+    banner = hook_q if len(hook_q.split()) <= 10 else f"कहीं ये {name} के संकेत तो नहीं?"
+    return hook_q, banner
+
+
 def template_vyadhi_dialogue(v: dict, cards: dict) -> dict:
     """Engaging, hooky offline/fallback script with fast ping-pong pacing."""
     name = spoken_vyadhi_name(v)
@@ -222,8 +256,7 @@ def template_vyadhi_dialogue(v: dict, cards: dict) -> dict:
         hook_q = f"गुरुजी, क्या {name} सिर्फ़ मीठा खाने से ही होता है?"
         banner = f"{name} पर सबसे बड़ा भ्रम!"
     else:
-        hook_q = f"गुरुजी, क्या हमारी रोज़ की गलतियाँ {name} को बढ़ाती हैं?"
-        banner = f"{name} की असली वजह जानिए!"
+        hook_q, banner = build_vyadhi_hook_line(v)
 
     add("chhatra", hook_q, "intro")
     add("vaid", f"बिलकुल सही सवाल! {name} को हल्के में लेना बड़ी भूल होती है।", "intro")
@@ -431,7 +464,10 @@ DO NOT write a dry textbook monologue! Use realistic roleplay:
 
 MANDATORY 3-ACT STORY FLOW (use ONLY the facts given below):
 ACT 1 — MINI-CLINIC CONSULTATION (History-Taking):
-1. patient (रोगी): opens with an emotional, relatable real-life symptom hook of {name} (e.g., "गुरुजी, कई दिनों से मुझे ... की बहुत तकलीफ़ हो रही है!"). (card: intro)
+1. chhatra: starts the video DIRECTLY with a scroll-stopping spoken symptom-curiosity hook (NO "नमस्ते" / boring intro!), e.g.:
+   - Winning example: "चेहरा पीला पड़ना, थकान और कमज़ोरी — कहीं ये पाण्डु रोग के संकेत तो नहीं?"
+   - Pattern: "[2-3 मुख्य लक्षण from data] — कहीं ये {name} के संकेत तो नहीं?" (card: intro)
+1b. patient (रोगी): immediately walks in confirming those exact real-life symptoms of {name}! (card: intro)
 2. vaid: calms the patient and asks specific history questions about diet, routine, and habits (आहारज व विहारज निदान) from the data. (card: nidan)
 3. patient (रोगी): confesses matching everyday habits/triggers from nidan_aaharaj & nidan_viharaj! (card: nidan)
 
@@ -489,7 +525,8 @@ def template_vyadhi_full_dialogue(v: dict, cards: dict) -> dict:
                 t += "।"
             lines.append({"who": who, "text": t, "card": card if card in cards else ""})
 
-    add("chhatra", f"गुरुजी, आज {name} के बारे में पूरी और विस्तृत जानकारी समझाइए।", "intro")
+    hook_q, _banner = build_vyadhi_hook_line(v)
+    add("chhatra", hook_q, "intro")
     intro = (v.get("introduction") or "").strip()
     if intro:
         for sent in re.split(r"[।.]", intro)[:2]:
