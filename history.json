@@ -1,7 +1,7 @@
 {
   "next_drug_index": 1,
-  "next_vyadhi_index": 0,
-  "last_topic_type": "drug",
+  "next_vyadhi_index": 1,
+  "last_topic_type": "vyadhi",
   "mcq_day": 4,
   "last_mcq_bonus": "gk",
   "made": [
@@ -25,12 +25,20 @@
       "topic": "मण्डूकपर्णी",
       "mode": "next",
       "utc": "2026-12-20 11:37"
+    },
+    {
+      "type": "vyadhi",
+      "index": 0,
+      "topic": "कामला, कुम्भकामला, हलीमक",
+      "mode": "next",
+      "utc": "2026-12-20 15:56"
     }
   ],
   "recent_hooks": [
     "AIAPGET Challenge Day 2 (3 Qs): जैंथोप्रोटीक अभिक्रिया (Xanthoproteic reaction) किस विषाक्तत",
     "AIAPGET Challenge Day 3 (3 Qs): सुश्रुत संहिता के अनुसार, किस मर्म पर आघात होने से ‘कुण्ठता’",
-    "मण्डूकपर्णी और उसके अद्भुत मेध्य गुण।"
+    "मण्डूकपर्णी और उसके अद्भुत मेध्य गुण।",
+    "कामला, कुम्भकामला, हलीमक की संपूर्ण शास्त्रीय जानकारी।"
   ],
   "used_mcq_ids": [
     "aiapget_2025_045",
