@@ -2,8 +2,8 @@
   "next_drug_index": 0,
   "next_vyadhi_index": 0,
   "last_topic_type": "vyadhi",
-  "mcq_day": 3,
-  "last_mcq_bonus": "health",
+  "mcq_day": 4,
+  "last_mcq_bonus": "gk",
   "made": [
     {
       "type": "mcq",
@@ -11,14 +11,25 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-20 18:46"
+    },
+    {
+      "type": "mcq",
+      "index": 2,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-21 11:02"
     }
   ],
   "recent_hooks": [
-    "AIAPGET Challenge Day 2 (3 Qs): उत्तर पूर्वी लोक चिकित्सा संस्थान (North Eastern Institute o"
+    "AIAPGET Challenge Day 2 (3 Qs): उत्तर पूर्वी लोक चिकित्सा संस्थान (North Eastern Institute o",
+    "AIAPGET Challenge Day 3 (3 Qs): चरक संहिता के अनुसार, जब ‘वातिक गुल्म’ में स्नेहपान, निरूह औ"
   ],
   "used_mcq_ids": [
+    "aiapget_2021_095",
     "aiapget_2021_112",
+    "aiapget_2021_113",
+    "ayush_gk_chapter_01_0056",
     "modern_chapter_01_health_programme_033",
-    "aiapget_2021_095"
+    "aiapget_2021_079"
   ]
 }
