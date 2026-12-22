@@ -1,7 +1,7 @@
 {
   "next_drug_index": 1,
-  "next_vyadhi_index": 0,
-  "last_topic_type": "drug",
+  "next_vyadhi_index": 1,
+  "last_topic_type": "vyadhi",
   "mcq_day": 6,
   "last_mcq_bonus": "gk",
   "made": [
@@ -39,6 +39,13 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-22 10:44"
+    },
+    {
+      "type": "vyadhi",
+      "index": 0,
+      "topic": "आमवात",
+      "mode": "next",
+      "utc": "2026-12-22 18:03"
     }
   ],
   "recent_hooks": [
@@ -46,7 +53,8 @@
     "AIAPGET Challenge Day 3 (3 Qs): चरक संहिता के अनुसार, जब ‘वातिक गुल्म’ में स्नेहपान, निरूह औ",
     "शङ्खपुष्पी को मेध्य रसायन क्यों कहा गया है।",
     "AIAPGET Challenge Day 4 (3 Qs): आचार्य चरक के अनुसार, “वैकारिकाणां च विकाराणामदर्शनम्” निम्न",
-    "AIAPGET Challenge Day 5 (3 Qs): सुश्रुत के अनुसार, निम्नलिखित में से किस योनिव्यापद् को ‘दुः"
+    "AIAPGET Challenge Day 5 (3 Qs): सुश्रुत के अनुसार, निम्नलिखित में से किस योनिव्यापद् को ‘दुः",
+    "आमवात की संपूर्ण शास्त्रीय जानकारी।"
   ],
   "used_mcq_ids": [
     "aiapget_2021_095",
