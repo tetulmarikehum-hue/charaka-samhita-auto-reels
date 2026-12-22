@@ -2,8 +2,8 @@
   "next_drug_index": 1,
   "next_vyadhi_index": 1,
   "last_topic_type": "vyadhi",
-  "mcq_day": 6,
-  "last_mcq_bonus": "gk",
+  "mcq_day": 7,
+  "last_mcq_bonus": "health",
   "made": [
     {
       "type": "mcq",
@@ -46,6 +46,13 @@
       "topic": "आमवात",
       "mode": "next",
       "utc": "2026-12-22 18:03"
+    },
+    {
+      "type": "mcq",
+      "index": 5,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-22 20:31"
     }
   ],
   "recent_hooks": [
@@ -54,20 +61,24 @@
     "शङ्खपुष्पी को मेध्य रसायन क्यों कहा गया है।",
     "AIAPGET Challenge Day 4 (3 Qs): आचार्य चरक के अनुसार, “वैकारिकाणां च विकाराणामदर्शनम्” निम्न",
     "AIAPGET Challenge Day 5 (3 Qs): सुश्रुत के अनुसार, निम्नलिखित में से किस योनिव्यापद् को ‘दुः",
-    "आमवात की संपूर्ण शास्त्रीय जानकारी।"
+    "आमवात की संपूर्ण शास्त्रीय जानकारी।",
+    "AIAPGET Challenge Day 6 (3 Qs): अष्टांग हृदय के अनुसार वसंत ऋतु में निम्नलिखित में से क्या न"
   ],
   "used_mcq_ids": [
-    "aiapget_2021_095",
-    "aiapget_2021_036",
     "modern_chapter_01_health_programme_032",
-    "aiapget_2021_113",
-    "aiapget_2021_079",
     "ayush_gk_chapter_01_0056",
-    "modern_chapter_01_health_programme_033",
-    "aiapget_2021_112",
-    "aiapget_2025_074",
     "ayush_gk_chapter_01_0095",
+    "aiapget_2021_113",
+    "modern_chapter_01_health_programme_033",
+    "aiapget_2021_079",
     "aiapget_2021_055",
+    "aiapget_2021_107",
+    "modern_chapter_01_health_programme_038",
+    "aiapget_2021_036",
+    "aiapget_2025_074",
+    "aiapget_2025_044",
+    "aiapget_2021_112",
+    "aiapget_2021_095",
     "aiapget_2021_085"
   ]
 }
