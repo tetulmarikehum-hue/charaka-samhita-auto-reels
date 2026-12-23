@@ -2,8 +2,8 @@
   "next_drug_index": 2,
   "next_vyadhi_index": 1,
   "last_topic_type": "drug",
-  "mcq_day": 8,
-  "last_mcq_bonus": "gk",
+  "mcq_day": 9,
+  "last_mcq_bonus": "health",
   "made": [
     {
       "type": "mcq",
@@ -67,6 +67,13 @@
       "topic": "यष्टिमधु",
       "mode": "next",
       "utc": "2026-12-23 17:40"
+    },
+    {
+      "type": "mcq",
+      "index": 7,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-23 20:08"
     }
   ],
   "recent_hooks": [
@@ -78,26 +85,30 @@
     "आमवात की संपूर्ण शास्त्रीय जानकारी।",
     "AIAPGET Challenge Day 6 (3 Qs): अष्टांग हृदय के अनुसार वसंत ऋतु में निम्नलिखित में से क्या न",
     "AIAPGET Challenge Day 7 (3 Qs): शिरोविरेचन के लिए सर्वश्रेष्ठ औषधि (Drug of choice) निम्नलिख",
-    "यष्टिमधु की संपूर्ण जानकारी"
+    "यष्टिमधु की संपूर्ण जानकारी",
+    "AIAPGET Challenge Day 8 (3 Qs): चरक संहिता के अनुसार, ‘सदातुर’ (सदैव रोगी रहने वाले व्यक्तिय"
   ],
   "used_mcq_ids": [
-    "aiapget_2021_079",
-    "aiapget_2025_074",
-    "aiapget_2021_107",
-    "aiapget_2021_055",
-    "modern_chapter_01_health_programme_038",
-    "aiapget_2021_036",
-    "ayush_gk_chapter_01_0056",
+    "modern_chapter_01_health_programme_032",
     "aiapget_2021_085",
+    "aiapget_2021_113",
+    "modern_chapter_01_health_programme_033",
+    "aiapget_2021_079",
     "ayush_gk_chapter_01_0065",
     "aiapget_2025_093",
-    "aiapget_2025_044",
-    "aiapget_2021_113",
-    "aiapget_2025_079",
-    "modern_chapter_01_health_programme_033",
-    "ayush_gk_chapter_01_0095",
+    "modern_chapter_01_health_programme_074",
     "aiapget_2021_095",
     "aiapget_2021_112",
-    "modern_chapter_01_health_programme_032"
+    "aiapget_2021_036",
+    "ayush_gk_chapter_01_0056",
+    "aiapget_2021_055",
+    "aiapget_2025_074",
+    "aiapget_2021_117",
+    "aiapget_2023_072",
+    "aiapget_2025_044",
+    "ayush_gk_chapter_01_0095",
+    "modern_chapter_01_health_programme_038",
+    "aiapget_2025_079",
+    "aiapget_2021_107"
   ]
 }
