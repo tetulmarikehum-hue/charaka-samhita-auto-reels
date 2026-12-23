@@ -1,7 +1,7 @@
 {
-  "next_drug_index": 1,
+  "next_drug_index": 2,
   "next_vyadhi_index": 1,
-  "last_topic_type": "vyadhi",
+  "last_topic_type": "drug",
   "mcq_day": 8,
   "last_mcq_bonus": "gk",
   "made": [
@@ -60,6 +60,13 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-23 10:42"
+    },
+    {
+      "type": "drug",
+      "index": 1,
+      "topic": "यष्टिमधु",
+      "mode": "next",
+      "utc": "2026-12-23 17:40"
     }
   ],
   "recent_hooks": [
@@ -70,7 +77,8 @@
     "AIAPGET Challenge Day 5 (3 Qs): सुश्रुत के अनुसार, निम्नलिखित में से किस योनिव्यापद् को ‘दुः",
     "आमवात की संपूर्ण शास्त्रीय जानकारी।",
     "AIAPGET Challenge Day 6 (3 Qs): अष्टांग हृदय के अनुसार वसंत ऋतु में निम्नलिखित में से क्या न",
-    "AIAPGET Challenge Day 7 (3 Qs): शिरोविरेचन के लिए सर्वश्रेष्ठ औषधि (Drug of choice) निम्नलिख"
+    "AIAPGET Challenge Day 7 (3 Qs): शिरोविरेचन के लिए सर्वश्रेष्ठ औषधि (Drug of choice) निम्नलिख",
+    "यष्टिमधु की संपूर्ण जानकारी"
   ],
   "used_mcq_ids": [
     "aiapget_2021_079",
