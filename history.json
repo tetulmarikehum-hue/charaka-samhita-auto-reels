@@ -2,8 +2,8 @@
   "next_drug_index": 2,
   "next_vyadhi_index": 2,
   "last_topic_type": "vyadhi",
-  "mcq_day": 10,
-  "last_mcq_bonus": "gk",
+  "mcq_day": 11,
+  "last_mcq_bonus": "health",
   "made": [
     {
       "type": "mcq",
@@ -88,6 +88,13 @@
       "topic": "वातरक्त",
       "mode": "next",
       "utc": "2026-12-24 17:38"
+    },
+    {
+      "type": "mcq",
+      "index": 9,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-24 20:11"
     }
   ],
   "recent_hooks": [
@@ -102,32 +109,36 @@
     "यष्टिमधु की संपूर्ण जानकारी",
     "AIAPGET Challenge Day 8 (3 Qs): चरक संहिता के अनुसार, ‘सदातुर’ (सदैव रोगी रहने वाले व्यक्तिय",
     "AIAPGET Challenge Day 9 (3 Qs): शार्ङ्गधर के अनुसार 'सूर्यावर्त रस' किस रोग में निर्दिष्ट है",
-    "वातरक्त की संपूर्ण शास्त्रीय जानकारी।"
+    "वातरक्त की संपूर्ण शास्त्रीय जानकारी।",
+    "AIAPGET Challenge Day 10 (3 Qs): काश्यप के अनुसार, कफज रोगों में तथा ग्रीष्म काल के दौरान निम"
   ],
   "used_mcq_ids": [
-    "modern_chapter_01_health_programme_038",
-    "aiapget_2021_117",
-    "aiapget_2025_079",
-    "aiapget_2025_093",
     "modern_chapter_01_health_programme_033",
-    "aiapget_2023_017",
-    "ayush_gk_chapter_01_0056",
-    "ayush_gk_chapter_01_0019",
-    "ayush_gk_chapter_01_0095",
-    "aiapget_2021_113",
-    "aiapget_2025_074",
-    "modern_chapter_01_health_programme_074",
-    "aiapget_2021_085",
-    "aiapget_2021_095",
-    "aiapget_2025_044",
-    "aiapget_2021_055",
-    "aiapget_2023_072",
-    "ayush_gk_chapter_01_0065",
-    "aiapget_2021_079",
-    "aiapget_2021_112",
-    "modern_chapter_01_health_programme_032",
-    "aiapget_2021_036",
+    "modern_chapter_01_health_programme_038",
     "aiapget_2021_107",
-    "aiapget_2025_025"
+    "aiapget_2025_069",
+    "aiapget_2025_044",
+    "aiapget_2025_074",
+    "aiapget_2025_079",
+    "modern_chapter_01_health_programme_074",
+    "aiapget_2021_055",
+    "aiapget_2021_117",
+    "aiapget_2021_085",
+    "modern_chapter_01_health_programme_032",
+    "aiapget_2021_071",
+    "aiapget_2021_112",
+    "aiapget_2023_017",
+    "aiapget_2025_093",
+    "modern_chapter_01_health_programme_070",
+    "aiapget_2021_113",
+    "aiapget_2023_072",
+    "aiapget_2021_036",
+    "aiapget_2021_095",
+    "ayush_gk_chapter_01_0095",
+    "ayush_gk_chapter_01_0065",
+    "aiapget_2025_025",
+    "ayush_gk_chapter_01_0056",
+    "aiapget_2021_079",
+    "ayush_gk_chapter_01_0019"
   ]
 }
