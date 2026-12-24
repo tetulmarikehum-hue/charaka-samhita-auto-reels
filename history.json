@@ -2,8 +2,8 @@
   "next_drug_index": 2,
   "next_vyadhi_index": 1,
   "last_topic_type": "drug",
-  "mcq_day": 9,
-  "last_mcq_bonus": "health",
+  "mcq_day": 10,
+  "last_mcq_bonus": "gk",
   "made": [
     {
       "type": "mcq",
@@ -74,6 +74,13 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-23 20:08"
+    },
+    {
+      "type": "mcq",
+      "index": 8,
+      "topic": "AIAPGET+Health MCQ",
+      "mode": "next",
+      "utc": "2026-12-24 10:51"
     }
   ],
   "recent_hooks": [
@@ -86,29 +93,33 @@
     "AIAPGET Challenge Day 6 (3 Qs): अष्टांग हृदय के अनुसार वसंत ऋतु में निम्नलिखित में से क्या न",
     "AIAPGET Challenge Day 7 (3 Qs): शिरोविरेचन के लिए सर्वश्रेष्ठ औषधि (Drug of choice) निम्नलिख",
     "यष्टिमधु की संपूर्ण जानकारी",
-    "AIAPGET Challenge Day 8 (3 Qs): चरक संहिता के अनुसार, ‘सदातुर’ (सदैव रोगी रहने वाले व्यक्तिय"
+    "AIAPGET Challenge Day 8 (3 Qs): चरक संहिता के अनुसार, ‘सदातुर’ (सदैव रोगी रहने वाले व्यक्तिय",
+    "AIAPGET Challenge Day 9 (3 Qs): शार्ङ्गधर के अनुसार 'सूर्यावर्त रस' किस रोग में निर्दिष्ट है"
   ],
   "used_mcq_ids": [
-    "modern_chapter_01_health_programme_032",
-    "aiapget_2021_085",
-    "aiapget_2021_113",
-    "modern_chapter_01_health_programme_033",
-    "aiapget_2021_079",
-    "ayush_gk_chapter_01_0065",
-    "aiapget_2025_093",
-    "modern_chapter_01_health_programme_074",
-    "aiapget_2021_095",
-    "aiapget_2021_112",
-    "aiapget_2021_036",
-    "ayush_gk_chapter_01_0056",
-    "aiapget_2021_055",
-    "aiapget_2025_074",
-    "aiapget_2021_117",
-    "aiapget_2023_072",
-    "aiapget_2025_044",
-    "ayush_gk_chapter_01_0095",
     "modern_chapter_01_health_programme_038",
+    "aiapget_2021_117",
     "aiapget_2025_079",
-    "aiapget_2021_107"
+    "aiapget_2025_093",
+    "modern_chapter_01_health_programme_033",
+    "aiapget_2023_017",
+    "ayush_gk_chapter_01_0056",
+    "ayush_gk_chapter_01_0019",
+    "ayush_gk_chapter_01_0095",
+    "aiapget_2021_113",
+    "aiapget_2025_074",
+    "modern_chapter_01_health_programme_074",
+    "aiapget_2021_085",
+    "aiapget_2021_095",
+    "aiapget_2025_044",
+    "aiapget_2021_055",
+    "aiapget_2023_072",
+    "ayush_gk_chapter_01_0065",
+    "aiapget_2021_079",
+    "aiapget_2021_112",
+    "modern_chapter_01_health_programme_032",
+    "aiapget_2021_036",
+    "aiapget_2021_107",
+    "aiapget_2025_025"
   ]
 }
