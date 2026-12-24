@@ -1,7 +1,7 @@
 {
   "next_drug_index": 2,
-  "next_vyadhi_index": 1,
-  "last_topic_type": "drug",
+  "next_vyadhi_index": 2,
+  "last_topic_type": "vyadhi",
   "mcq_day": 10,
   "last_mcq_bonus": "gk",
   "made": [
@@ -81,6 +81,13 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-24 10:51"
+    },
+    {
+      "type": "vyadhi",
+      "index": 1,
+      "topic": "वातरक्त",
+      "mode": "next",
+      "utc": "2026-12-24 17:38"
     }
   ],
   "recent_hooks": [
@@ -94,7 +101,8 @@
     "AIAPGET Challenge Day 7 (3 Qs): शिरोविरेचन के लिए सर्वश्रेष्ठ औषधि (Drug of choice) निम्नलिख",
     "यष्टिमधु की संपूर्ण जानकारी",
     "AIAPGET Challenge Day 8 (3 Qs): चरक संहिता के अनुसार, ‘सदातुर’ (सदैव रोगी रहने वाले व्यक्तिय",
-    "AIAPGET Challenge Day 9 (3 Qs): शार्ङ्गधर के अनुसार 'सूर्यावर्त रस' किस रोग में निर्दिष्ट है"
+    "AIAPGET Challenge Day 9 (3 Qs): शार्ङ्गधर के अनुसार 'सूर्यावर्त रस' किस रोग में निर्दिष्ट है",
+    "वातरक्त की संपूर्ण शास्त्रीय जानकारी।"
   ],
   "used_mcq_ids": [
     "modern_chapter_01_health_programme_038",
