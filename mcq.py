@@ -704,7 +704,7 @@ def _draw_stage(
         col = th["gold"] if is_spk else (195, 210, 235)
         _draw_mixed_line(draw, (ax - 70, 1805), lbl, 24, col, bold=True, center_w=140)
 
-    _draw_mixed_line(draw, (48, 1868), "यूट्यूब व आयुर्वेद ऐप  |  Interactive Quiz", 24, (190, 205, 235), bold=True, center_w=W - 96)
+    _draw_mixed_line(draw, (48, 1868), "AyurVerse - आयुर्वेद का मल्टीवर्स  |  Interactive Quiz", 24, (190, 205, 235), bold=True, center_w=W - 96)
 
 
 def _make_cta_frame(bg: Image.Image, th: dict) -> Image.Image:
@@ -916,7 +916,7 @@ def render_mcq_reel(
     # CTA outro (explicitly mentions YouTube subscribe + Play Store Ayurveda App download!)
     cta_start = cur_t
     cta_wav = speak_fn(
-        "अपना Q3 उत्तर और स्कोर कमेंट में ज़रूर लिखें! रोज़ाना AIAPGET प्रैक्टिस के लिए फॉलो करें, और फ्री नोट्स के लिए आयुर्वेद ऐप डाउनलोड करें।",
+        "अपना Q3 उत्तर और स्कोर कमेंट में ज़रूर लिखें! रोज़ाना AIAPGET प्रैक्टिस के लिए फॉलो करें, और पूरे नोट्स और क्विज़ के लिए आज ही डाउनलोड करें आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप!",
         "vaid",
         work_dir / "mcq_cta.mp3",
         10,

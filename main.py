@@ -88,10 +88,10 @@ ALLOWED_BGM = {"calm", "warm", "bright", "mystic"}
 SR = 24000
 LEAD_IN, GAP, TAIL = 0.45, 0.28, 0.9
 MAX_REEL_SECONDS = 58.0
-CTA_TEXT_DRUG_HIGHLIGHT = "इस द्रव्य की पूरी जानकारी वाला मुख्य वीडियो हमारे यूट्यूब चैनल और आयुर्वेद ऐप पर देखें।"
-CTA_TEXT_VYADHI_HIGHLIGHT = "इस व्याधि की पूरी और विस्तृत जानकारी वाला मुख्य वीडियो हमारे यूट्यूब चैनल और आयुर्वेद ऐप पर देखें।"
-CTA_TEXT_DRUG_FULL = "इस द्रव्य की संपूर्ण जानकारी, नोट्स और ऐसे ही अन्य विषय हमारे यूट्यूब चैनल और आयुर्वेद ऐप पर उपलब्ध हैं। चैनल को सब्सक्राइब करें और ऐप डाउनलोड करें।"
-CTA_TEXT_VYADHI_FULL = "इस व्याधि की संपूर्ण जानकारी, नोट्स और ऐसे ही अन्य विषय हमारे यूट्यूब चैनल और आयुर्वेद ऐप पर उपलब्ध हैं। चैनल को सब्सक्राइब करें और ऐप डाउनलोड करें।"
+CTA_TEXT_DRUG_HIGHLIGHT = "इस द्रव्य की पूरी जानकारी के लिए यूट्यूब चैनल और आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप देखें।"
+CTA_TEXT_VYADHI_HIGHLIGHT = "इस व्याधि की पूरी और विस्तृत जानकारी के लिए यूट्यूब चैनल और आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप देखें।"
+CTA_TEXT_DRUG_FULL = "पूरे नोट्स और क्विज़ के लिए आज ही डाउनलोड करें आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप, और यूट्यूब चैनल को सब्सक्राइब करें।"
+CTA_TEXT_VYADHI_FULL = "पूरे नोट्स और क्विज़ के लिए आज ही डाउनलोड करें आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप, और यूट्यूब चैनल को सब्सक्राइब करें।"
 CTA_TEXT = CTA_TEXT_DRUG_HIGHLIGHT  # default, overridden per reel type
 
 
@@ -528,7 +528,7 @@ def template_dialogue(drug: dict, cards: dict) -> dict:
     add("vaid", f"याद रखिए, {name} का रस पंचक और कर्म, बस यही कुंजी है।", "panchak")
     if len(lines) < 5:
         raise RuntimeError("Not enough data to build a fallback script")
-    return {"lines": lines, "hook_text": lines[0]["text"], "telegram_caption": f"आज का द्रव्य, {name}। द्रव्यगुण की पूरी जानकारी हमारे ऐप में।"}
+    return {"lines": lines, "hook_text": lines[0]["text"], "telegram_caption": f"आज का द्रव्य, {name}। पूरे नोट्स और क्विज़ के लिए डाउनलोड करें AyurVerse — आयुर्वेद का मल्टीवर्स!"}
 
 
 def get_dialogue(drug: dict, cards: dict, history: dict) -> dict:
@@ -1351,11 +1351,11 @@ def _render_variant(
         card_imgs["intro"] = V.make_card("आज का पाठ", [title_hi])
 
     if is_highlight:
-        cta_card = V.make_card("यूट्यूब व आयुर्वेद ऐप", ["पूरा वीडियो देखें", "यूट्यूब चैनल व ऐप पर"])
+        cta_card = V.make_card("AyurVerse - आयुर्वेद का मल्टीवर्स", ["पूरा वीडियो देखें", "यूट्यूब चैनल व AyurVerse ऐप पर"])
     else:
-        cta_card = V.make_card("यूट्यूब व आयुर्वेद ऐप", ["संपूर्ण जानकारी व नोट्स", "यूट्यूब चैनल सब्सक्राइब करें", "प्ले स्टोर से ऐप डाउनलोड करें"])
+        cta_card = V.make_card("AyurVerse - आयुर्वेद का मल्टीवर्स", ["पूरे नोट्स और क्विज़ एक जगह", "यूट्यूब चैनल सब्सक्राइब करें", "प्ले स्टोर से AyurVerse डाउनलोड करें"])
 
-    brand = "यूट्यूब व आयुर्वेद ऐप  |  व्याधि" if reel_type == "vyadhi" else "यूट्यूब व आयुर्वेद ऐप  |  द्रव्यगुण"
+    brand = "AyurVerse  |  व्याधि" if reel_type == "vyadhi" else "AyurVerse  |  द्रव्यगुण"
     scene = animator.Scene(
         lines=line_objs, envelope=env, duration=duration, variant=variant,
         background=get_background(variant), herb=board_pic,

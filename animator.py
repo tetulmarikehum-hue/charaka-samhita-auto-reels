@@ -388,7 +388,7 @@ class Scene:
     cta_images: list
     cta_card: Image.Image
     cta_start: float = 1e9
-    brand: str = "आयुर्वेद ऐप  |  द्रव्यगुण"
+    brand: str = "AyurVerse  |  आयुर्वेद का मल्टीवर्स"
     patient_id: str = ""
     variant: int = 0  # picks the prop layout + drifting effect, so every day's reel looks different
 
