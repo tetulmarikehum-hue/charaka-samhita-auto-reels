@@ -1130,12 +1130,35 @@ def send_message(text: str) -> None:
 def send_to_telegram(video_path: Path, caption: str) -> None:
     if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
         raise RuntimeError("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.")
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo"
-    with open(video_path, "rb") as vf:
-        resp = requests.post(url, data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024], "supports_streaming": True,
-                                        "width": V.W, "height": V.H}, files={"video": vf}, timeout=300)
-    resp.raise_for_status()
-    print("Sent video to Telegram successfully!")
+    size_mb = video_path.stat().st_size / (1024 * 1024)
+    print(f"Uploading {video_path.name} ({size_mb:.1f} MB) to Telegram...")
+    attempts = [
+        ("sendVideo", "video", {"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024],
+                                "supports_streaming": True, "width": V.W, "height": V.H}, 0),
+        ("sendVideo", "video", {"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024],
+                                "supports_streaming": True, "width": V.W, "height": V.H}, 8),
+        ("sendDocument", "document", {"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024]}, 15),
+    ]
+    last_exc = None
+    for i, (method, field, data, wait_s) in enumerate(attempts, 1):
+        if wait_s:
+            print(f"Retrying Telegram upload in {wait_s}s ({method}, attempt {i}/{len(attempts)})...")
+            time.sleep(wait_s)
+        url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/{method}"
+        try:
+            with open(video_path, "rb") as vf:
+                resp = requests.post(url, data=data, files={field: vf}, timeout=(30, 600))
+            if resp.status_code in (429, 500, 502, 503, 504):
+                last_exc = requests.HTTPError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+                print(f"Telegram temporary error ({method}): {last_exc}")
+                continue
+            resp.raise_for_status()
+            print(f"Sent video to Telegram successfully via {method}!")
+            return
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError, requests.exceptions.RequestException) as exc:
+            last_exc = exc
+            print(f"Telegram upload failed ({method}, attempt {i}/{len(attempts)}): {exc}")
+    raise last_exc
 
 
 # ---------------------------------------------------------------------------
