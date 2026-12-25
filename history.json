@@ -1,7 +1,7 @@
 {
-  "next_drug_index": 2,
+  "next_drug_index": 3,
   "next_vyadhi_index": 2,
-  "last_topic_type": "vyadhi",
+  "last_topic_type": "drug",
   "mcq_day": 12,
   "last_mcq_bonus": "gk",
   "made": [
@@ -102,6 +102,13 @@
       "topic": "AIAPGET+Health MCQ",
       "mode": "next",
       "utc": "2026-12-25 10:58"
+    },
+    {
+      "type": "drug",
+      "index": 2,
+      "topic": "गुग्गुलू",
+      "mode": "next",
+      "utc": "2026-12-25 17:42"
     }
   ],
   "recent_hooks": [
@@ -118,7 +125,8 @@
     "AIAPGET Challenge Day 9 (3 Qs): शार्ङ्गधर के अनुसार 'सूर्यावर्त रस' किस रोग में निर्दिष्ट है",
     "वातरक्त की संपूर्ण शास्त्रीय जानकारी।",
     "AIAPGET Challenge Day 10 (3 Qs): काश्यप के अनुसार, कफज रोगों में तथा ग्रीष्म काल के दौरान निम",
-    "AIAPGET Challenge Day 11 (3 Qs): माधवनिदान के अनुसार, ‘दिवास्वप्न’, ‘आसन’ तथा ‘स्थानविवृतोर्ध"
+    "AIAPGET Challenge Day 11 (3 Qs): माधवनिदान के अनुसार, ‘दिवास्वप्न’, ‘आसन’ तथा ‘स्थानविवृतोर्ध",
+    "गुग्गुलू की संपूर्ण शास्त्रीय जानकारी।"
   ],
   "used_mcq_ids": [
     "aiapget_2023_072",
