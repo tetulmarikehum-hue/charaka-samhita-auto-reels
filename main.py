@@ -784,7 +784,43 @@ def template_full_dialogue(drug: dict, cards: dict) -> dict:
     return {"lines": lines, "hook_text": f"{name} की संपूर्ण जानकारी", "telegram_caption": f"🌿 {name} — संपूर्ण परिचय, रस पंचक, कर्म, प्रयोग व विशेष योग।"}
 
 
+
+def load_preloaded_script(kind: str, key: str, cards: dict) -> dict | None:
+    """Load verified pre-written script from data/scripts_drugs.json or data/scripts_vyadhis.json."""
+    fname = "scripts_drugs.json" if kind == "drug" else "scripts_vyadhis.json"
+    path = Path(__file__).parent / "data" / fname
+    if not path.exists():
+        return None
+    try:
+        bank = json.loads(path.read_text(encoding="utf-8"))
+        raw = bank.get(key)
+        if not raw or not raw.get("lines"):
+            return None
+        lines = []
+        for l in raw["lines"]:
+            ck = l.get("card", "")
+            lines.append({
+                "who": l.get("who", "vaid"),
+                "text": l.get("text", ""),
+                "card": ck if ck in cards else "",
+                "tone": l.get("tone", "warm"),
+            })
+        return {
+            "lines": lines,
+            "hook_text": raw.get("hook_text") or lines[0]["text"],
+            "bgm": raw.get("bgm", "warm"),
+            "telegram_caption": raw.get("telegram_caption", ""),
+        }
+    except Exception as exc:  # noqa: BLE001
+        print(f"Preloaded script load failed ({fname}/{key}): {exc}")
+        return None
+
+
 def get_full_dialogue(drug: dict, cards: dict, history: dict) -> dict:
+    pre = load_preloaded_script("drug", drug.get("dravya_naam", ""), cards)
+    if pre:
+        print(f"Using preloaded script for drug: {drug.get('dravya_naam', '')} ({len(pre['lines'])} lines)")
+        return pre
     if OFFLINE_DEMO:
         return template_full_dialogue(drug, cards)
     prompt = build_full_prompt(drug, cards, history.get("recent_hooks", []))
@@ -1279,6 +1315,10 @@ def get_vyadhi_dialogue(v: dict, cards: dict, history: dict) -> dict:
 
 
 def get_vyadhi_full_dialogue(v: dict, cards: dict, history: dict) -> dict:
+    pre = load_preloaded_script("vyadhi", v.get("id") or v.get("disease_name_hindi", ""), cards)
+    if pre:
+        print(f"Using preloaded script for vyadhi: {v.get('disease_name_hindi', '')} ({len(pre['lines'])} lines)")
+        return pre
     if OFFLINE_DEMO:
         return clean_full_dialogue(VY.template_vyadhi_full_dialogue(v, cards), cards)
     prompt = VY.build_vyadhi_full_prompt(v, cards, history.get("recent_hooks", []))
