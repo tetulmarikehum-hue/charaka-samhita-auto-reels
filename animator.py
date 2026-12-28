@@ -394,9 +394,9 @@ class Scene:
 
 
 CAPTION_COLORS = {"vaid": (255, 255, 255, 255), "patient": (255, 195, 120, 255), "chhatra": (255, 224, 90, 255), "chhatri": (255, 160, 205, 255), "chhatra2": (160, 240, 175, 255)}
-PATIENT_POS = (335, 1275)
+PATIENT_POS = (430, 1285)
 BOARD_POS = (490, 340)
-TEACHER_POS = (250, 985)
+TEACHER_POS = (205, 985)
 STUDENT_POS = {"chhatra": (190, 1650), "chhatri": (540, 1650), "chhatra2": (890, 1650)}
 
 
@@ -445,7 +445,7 @@ def make_warm_grade(w, h):
 def render_video(scene: Scene, audio_path: Path, out_video: Path, crf: int = 20) -> float:
     n_frames = int(math.ceil(scene.duration * FPS))
     teacher = Rig("vaid", 0.82)
-    patient_rig = Rig(scene.patient_id, 0.68) if (scene.patient_id and scene.patient_id in PATIENTS) else None
+    patient_rig = Rig(scene.patient_id, 0.52) if (scene.patient_id and scene.patient_id in PATIENTS) else None
     students = {k: Rig(k, 0.55) for k in STUDENT_POS}
 
     bg = scene.background.convert("RGB").resize((W, H), Image.LANCZOS)
@@ -490,8 +490,8 @@ def render_video(scene: Scene, audio_path: Path, out_video: Path, crf: int = 20)
     # brand
     bd = ImageDraw.Draw(base)
     bf = V.font(40)
-    tw = bd.textlength(scene.brand, font=bf)
-    bd.text(((W - tw) / 2, 1770), scene.brand, font=bf, fill=(255, 226, 150),
+    tw = V.tlen(bd, scene.brand, bf)
+    V.dtext(bd, ((W - tw) / 2, 1770), scene.brand, font=bf, fill=(255, 226, 150),
             stroke_width=4, stroke_fill=(30, 10, 0))
 
     cta_pics = [V.make_board_picture(im) for im in scene.cta_images]

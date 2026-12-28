@@ -3,6 +3,7 @@ import glob
 import math
 import os
 import random
+import re
 import subprocess
 from pathlib import Path
 
@@ -36,6 +37,11 @@ def find_font(kind: str = "deva") -> str:
             if hits:
                 return hits[0]
         raise RuntimeError("No Devanagari font found. Install fonts-noto-core or set CAPTION_FONT.")
+    if kind == "latin_up":  # upright Latin for text mixed into Hindi
+        for pattern in ("/usr/share/fonts/**/NotoSans-Bold.ttf", "/usr/share/fonts/**/DejaVuSans-Bold.ttf"):
+            hits = glob.glob(pattern, recursive=True)
+            if hits:
+                return hits[0]
     for pattern in ("/usr/share/fonts/**/NotoSans-Italic.ttf",
                     "/usr/share/fonts/**/DejaVuSans-Oblique.ttf",
                     "/usr/share/fonts/**/DejaVuSans.ttf",
@@ -53,11 +59,33 @@ def font(size: int, kind: str = "deva") -> ImageFont.FreeTypeFont:
     return _font_cache[key]
 
 
+_DEVA_RUN = re.compile(r"([\u0900-\u097F\u200c\u200d]+(?: +[\u0900-\u097F\u200c\u200d]+)*)")
+
+
+def _runs(text: str, fnt):
+    """Split text so Devanagari and Latin/symbols each use a font that has the glyphs."""
+    for i, seg in enumerate(_DEVA_RUN.split(text)):
+        if seg:
+            yield seg, font(int(fnt.size), "deva" if i % 2 else "latin_up")
+
+
+def tlen(draw, text: str, fnt) -> float:
+    return sum(draw.textlength(s, font=f) for s, f in _runs(text, fnt))
+
+
+def dtext(draw, xy, text: str, font=None, **kw) -> None:
+    x, y = xy
+    base = y + font.getmetrics()[0]  # one shared baseline for both scripts
+    for seg, f in _runs(text, font):
+        draw.text((x, base), seg, font=f, anchor="ls", **kw)
+        x += draw.textlength(seg, font=f)
+
+
 def wrap(draw, text: str, fnt, max_w: int) -> list[str]:
     lines, cur = [], ""
     for word in text.split():
         trial = f"{cur} {word}".strip()
-        if draw.textlength(trial, font=fnt) <= max_w:
+        if tlen(draw, trial, fnt) <= max_w:
             cur = trial
         else:
             if cur:
@@ -91,11 +119,11 @@ def make_caption(phrase: str, color=(255, 255, 255, 255)) -> Image.Image:
     lh = int(size * 1.4)
     y = (330 - lh * len(lines)) // 2
     for line in lines:
-        tw = d.textlength(line, font=f)
+        tw = tlen(d, line, f)
         # stronger multi-layer shadow for premium readability
         for dx, dy in ((0, 4), (0, 3), (2, 2), (-2, 2)):
-            d.text(((W - tw) / 2 + dx, y + dy), line, font=f, fill=(10, 5, 0, 180))
-        d.text(((W - tw) / 2, y), line, font=f, fill=color, stroke_width=5, stroke_fill=(20, 10, 5, 255))
+            dtext(d, ((W - tw) / 2 + dx, y + dy), line, font=f, fill=(10, 5, 0, 180))
+        dtext(d, ((W - tw) / 2, y), line, font=f, fill=color, stroke_width=5, stroke_fill=(20, 10, 5, 255))
         y += lh
     return layer
 
@@ -105,7 +133,7 @@ def make_hook_banner(text: str) -> Image.Image:
     d = ImageDraw.Draw(layer)
     tag = "रुकिए! क्या आप जानते हैं?"
     tf = font(52)
-    tw = d.textlength(tag, font=tf)
+    tw = tlen(d, tag, tf)
     # glowing red pill
     for expand, alpha in ((16, 40), (10, 70), (0, 255)):
         d.rounded_rectangle(
@@ -115,7 +143,7 @@ def make_hook_banner(text: str) -> Image.Image:
             outline=(255, 255, 255, 255) if expand == 0 else None,
             width=6 if expand == 0 else 0,
         )
-    d.text(((W - tw) / 2, 28), tag, font=tf, fill=(255, 255, 255, 255))
+    dtext(d, ((W - tw) / 2, 28), tag, font=tf, fill=(255, 255, 255, 255))
 
     f, lines, size = fit_text(d, text, 920, 4, (104, 96, 88, 80, 72))
     lh = int(size * 1.38)
@@ -132,8 +160,8 @@ def make_hook_banner(text: str) -> Image.Image:
                         fill=(30, 14, 6, 225), outline=(255, 196, 64, 255), width=8)
     y = top + 34
     for line in lines:
-        tw = d.textlength(line, font=f)
-        d.text(((W - tw) / 2, y), line, font=f, fill=(255, 220, 70, 255),
+        tw = tlen(d, line, f)
+        dtext(d, ((W - tw) / 2, y), line, font=f, fill=(255, 220, 70, 255),
                stroke_width=5, stroke_fill=(0, 0, 0, 255))
         y += lh
     return layer.crop((0, 0, W, min(760, top + box_h + 30)))
@@ -150,17 +178,17 @@ def make_title(name_hi: str, botanical: str, family: str) -> Image.Image:
     d.rounded_rectangle([40, 8, W - 40, 182], radius=40, fill=(60, 30, 12, 230),
                         outline=(255, 196, 64, 255), width=6)
     f, lines, size = fit_text(d, name_hi, 900, 1, (96, 84, 72, 60))
-    tw = d.textlength(lines[0], font=f)
-    d.text(((W - tw) / 2, 12), lines[0], font=f, fill=(255, 226, 120, 255),
+    tw = tlen(d, lines[0], f)
+    dtext(d, ((W - tw) / 2, 12), lines[0], font=f, fill=(255, 226, 120, 255),
            stroke_width=3, stroke_fill=(30, 10, 0, 255))
     sub = botanical if not family else f"{botanical}  •  {family}"
     sf = font(32, "latin")
     for s in (32, 28, 24):
         sf = font(s, "latin")
-        if d.textlength(sub, font=sf) <= 900:
+        if tlen(d, sub, sf) <= 900:
             break
-    tw = d.textlength(sub, font=sf)
-    d.text(((W - tw) / 2, 126), sub, font=sf, fill=(255, 240, 210, 255))
+    tw = tlen(d, sub, sf)
+    dtext(d, ((W - tw) / 2, 126), sub, font=sf, fill=(255, 240, 210, 255))
     return layer
 
 
@@ -179,11 +207,11 @@ def make_card(title: str, lines: list[str]) -> Image.Image:
                         outline=(255, 250, 230, 120), width=2)
 
     tf = font(34)
-    tw = d.textlength(title, font=tf)
+    tw = tlen(d, title, tf)
     # title pill with slight glow
     d.rounded_rectangle([(CARD_W - tw) / 2 - 26, 8, (CARD_W + tw) / 2 + 26, 64],
                         radius=24, fill=(224, 112, 24, 255))
-    d.text(((CARD_W - tw) / 2, 12), title, font=tf, fill=(255, 255, 255, 255))
+    dtext(d, ((CARD_W - tw) / 2, 12), title, font=tf, fill=(255, 255, 255, 255))
 
     body_top, body_h = 74, CARD_H - 74 - 12
     for size in (36, 33, 30, 27, 24, 22):
@@ -201,7 +229,7 @@ def make_card(title: str, lines: list[str]) -> Image.Image:
         if first:
             cy = y + lh * 0.52
             d.ellipse([24, cy - 6, 36, cy + 6], fill=(224, 112, 24, 255))
-        d.text((50, y), r, font=f, fill=(66, 34, 14, 255))
+        dtext(d, (50, y), r, font=f, fill=(66, 34, 14, 255))
         y += lh
     return im
 
@@ -251,8 +279,8 @@ def make_fallback_herb(name: str = "द्रव्य") -> Image.Image:
         d.ellipse([cx - 40, 80, cx + 40, 220], fill=(60, 120, 70, 180))
         d.ellipse([cx - 25, 100, cx + 25, 200], fill=(90, 160, 90, 160))
     f = font(48)
-    tw = d.textlength(name[:12], font=f)
-    d.text(((IMG_W - tw) / 2, 250), name[:12], font=f, fill=(255, 240, 200, 255))
+    tw = tlen(d, name[:12], f)
+    dtext(d, ((IMG_W - tw) / 2, 250), name[:12], font=f, fill=(255, 240, 200, 255))
     return im
 
 

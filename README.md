@@ -1,5 +1,9 @@
 # Ayurveda Auto-Reels (Dravya + Vyadhi)
 
+> **Current schedule:** daily 04:00 PM IST: one quiz video (3 AIAPGET MCQs), then one Dravya/Vyadhi video.
+> Nothing repeats. A finished list stops and sends one Telegram notice. Add entries to resume.
+> The older schedule notes below are outdated.
+
 Roz **sirf 1 reel**, **04:00 PM IST** par. Type roz badalta hai (alternate):
 
 | Din | Type | Source |

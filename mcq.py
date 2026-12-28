@@ -3,7 +3,7 @@
 Rules enforced:
 - Strictly excludes Match-the-Following, Assertion-Reason, Statement I/II,
   ordering/sequence, image-based, and missing-text questions.
-- Every reel has 5 questions: 4 AIAPGET PYQs + 1 Health Programme question.
+- Every reel has 3 AIAPGET PYQs; the last answer is left for the comments.
 - Interactive Guruji + 3 Students TV Quiz Studio flow per question:
     1) Guruji reads the question (lip-synced, spotlight halo).
     2) 3.0-second user think timer (live countdown bar + 3-2-1 badge + tick SFX).
@@ -98,6 +98,7 @@ def load_mcq_pools(mcq_dir: Path) -> tuple[list[dict], list[dict], list[dict]]:
     aiapget_pool: list[dict] = []
     gk_pool: list[dict] = []
     health_pool: list[dict] = []
+    seen_ids: set = set()
 
     for fname in ("aiapget_21.json", "aiapget_22.json", "aiapget_23.json",
                   "aiapget_24.json", "aiapget_25.json", "aiapget_26.json"):
@@ -109,7 +110,9 @@ def load_mcq_pools(mcq_dir: Path) -> tuple[list[dict], list[dict], list[dict]]:
                 if is_clean_mcq(q):
                     item = dict(q)
                     item["_source"] = src_lbl
-                    aiapget_pool.append(item)
+                    if item["id"] not in seen_ids:  # the year files repeat questions
+                        seen_ids.add(item["id"])
+                        aiapget_pool.append(item)
 
     gk = mcq_dir / "ayush_gk.json"
     if gk.exists():
@@ -134,40 +137,13 @@ def load_mcq_pools(mcq_dir: Path) -> tuple[list[dict], list[dict], list[dict]]:
     return aiapget_pool, gk_pool, health_pool
 
 
-def pick_five_questions(
-    aiapget_pool: list[dict],
-    gk_pool: list[dict],
-    health_pool: list[dict],
-    history: dict,
-    seed: int | None = None,
-) -> list[dict]:
-    """Viral 3-Question format: 2 AIAPGET PYQs + 1 Bonus (AYUSH GK <-> Health Programme alt).
-
-    Q1: Easy warm-up (answer revealed)
-    Q2: Tricky AIAPGET PYQ (student wrong, answer revealed)
-    Q3: Bonus Comment-Trap (answer HIDDEN in video -> viewer comments & follows!)
-    """
+def pick_questions(aiapget_pool: list[dict], history: dict, count: int = 3, seed: int | None = None) -> list[dict]:
+    """Return `count` unused AIAPGET questions, or [] once fewer than `count` are left (never repeats)."""
     used = set(history.get("used_mcq_ids") or [])
-    rng = random.Random(seed)
-
-    avail_a = [q for q in aiapget_pool if q["id"] not in used]
-    if len(avail_a) < 2:
-        a_ids = {q["id"] for q in aiapget_pool}
-        used -= a_ids
-        avail_a = list(aiapget_pool)
-
-    last_bonus = str(history.get("last_mcq_bonus") or "health").lower()
-    use_gk = (last_bonus != "gk")
-    bonus_pool = gk_pool if use_gk else health_pool
-    avail_b = [q for q in bonus_pool if q["id"] not in used]
-    if not avail_b:
-        alt_pool = health_pool if use_gk else gk_pool
-        avail_b = [q for q in alt_pool if q["id"] not in used] or list(bonus_pool)
-
-    chosen_a = rng.sample(avail_a, min(2, len(avail_a)))
-    chosen_b = rng.sample(avail_b, 1)
-    history["_chosen_bonus_type"] = "gk" if use_gk else "health"
-    return chosen_a[:2] + chosen_b
+    avail = [q for q in aiapget_pool if q["id"] not in used]
+    if len(avail) < count:
+        return []
+    return random.Random(seed).sample(avail, count)
 
 
 # ---------------------------------------------------------------------------
@@ -441,7 +417,7 @@ def _draw_question_base(
 
     # 1. Top Header Brand + Live Scoreboard + Progress Pills
     draw.rounded_rectangle([48, 48, W - 48, 138], radius=24, fill=(10, 14, 34, 220), outline=(*th["gold"], 120), width=2)
-    _draw_mixed_line(draw, (74, 72), "AYUSH & HEALTH QUIZ", 26, th["gold"], bold=True)
+    _draw_mixed_line(draw, (74, 72), "AIAPGET QUIZ", 26, th["gold"], bold=True)
 
     # Live scoreboard pill in center-right
     draw.rounded_rectangle([470, 66, 695, 120], radius=16, fill=(22, 34, 68, 240), outline=(*th["accent"], 160), width=2)
@@ -740,7 +716,7 @@ def _make_cta_frame(bg: Image.Image, th: dict) -> Image.Image:
     draw.rounded_rectangle([120, 1295, W - 120, 1405], radius=24, fill=(220, 38, 38))
     _draw_mixed_line(draw, (120, 1329), "YouTube चैनल सब्सक्राइब करें", 34, (255, 255, 255), bold=True, center_w=W - 240)
 
-    _draw_mixed_line(draw, (64, 1470), "रोज़ाना AYUSH GK + Health Quiz & Notes", 32, (203, 213, 225), bold=True, center_w=W - 128)
+    _draw_mixed_line(draw, (64, 1470), "रोज़ाना AIAPGET Quiz & Notes", 32, (203, 213, 225), bold=True, center_w=W - 128)
     _draw_mixed_line(draw, (64, 1530), "Save & Share with BAMS Friends!", 30, th["accent"], bold=True, center_w=W - 128)
     return frame
 
