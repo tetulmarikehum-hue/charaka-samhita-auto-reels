@@ -90,8 +90,8 @@ LEAD_IN, GAP, TAIL = 0.45, 0.28, 0.9
 MAX_REEL_SECONDS = 58.0
 CTA_TEXT_DRUG_HIGHLIGHT = "इस द्रव्य की पूरी जानकारी के लिए यूट्यूब चैनल और आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप देखें।"
 CTA_TEXT_VYADHI_HIGHLIGHT = "इस व्याधि की पूरी और विस्तृत जानकारी के लिए यूट्यूब चैनल और आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप देखें।"
-CTA_TEXT_DRUG_FULL = "पूरे नोट्स और क्विज़ के लिए आज ही डाउनलोड करें आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप, और यूट्यूब चैनल को सब्सक्राइब करें।"
-CTA_TEXT_VYADHI_FULL = "पूरे नोट्स और क्विज़ के लिए आज ही डाउनलोड करें आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप, और यूट्यूब चैनल को सब्सक्राइब करें।"
+CTA_TEXT_DRUG_FULL = "AIAPGET रिवीज़न के लिए इसे सेव करें और फॉलो करें — पूरे नोट्स और क्विज़ बायो के आयुर्वर्स ऐप लिंक में!"
+CTA_TEXT_VYADHI_FULL = "AIAPGET रिवीज़न के लिए इसे सेव करें और फॉलो करें — पूरे नोट्स और क्विज़ बायो के आयुर्वर्स ऐप लिंक में!"
 CTA_TEXT = CTA_TEXT_DRUG_HIGHLIGHT  # default, overridden per reel type
 
 
@@ -1594,7 +1594,9 @@ def run_topic(history: dict, reel_type: str, mode: str, payload, drugs: list, vy
 
     # Always produce the COMPLETE, zero-facts-skipped Full Video by default
     # (matches Shatavari complete sample & Shvasa mini-clinic full case study).
-    if VIDEO_MODE in ("highlight", "full"):
+    if VIDEO_MODE == "both":
+        kinds = ["highlight", "full"]
+    elif VIDEO_MODE in ("highlight", "full"):
         kinds = [VIDEO_MODE]
     else:
         kinds = ["full"]

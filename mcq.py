@@ -25,14 +25,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, features
 
 import animator
 import audiomix
 
 W, H = 1080, 1920
 FPS = 30
-THINK_SECONDS = 3.0
+THINK_SECONDS = 5.0
 
 # ---------------------------------------------------------------------------
 # Strict Question Filtering
@@ -48,12 +48,12 @@ _EXCLUDE_KEYWORDS = (
 )
 
 _SOURCE_LABELS = {
-    "aiapget_21.json": "AIAPGET",
-    "aiapget_22.json": "AIAPGET",
-    "aiapget_23.json": "AIAPGET",
-    "aiapget_24.json": "AIAPGET",
-    "aiapget_25.json": "AIAPGET",
-    "aiapget_26.json": "AIAPGET",
+    "aiapget_21.json": "AIAPGET 2021",
+    "aiapget_22.json": "AIAPGET 2022",
+    "aiapget_23.json": "AIAPGET 2023",
+    "aiapget_24.json": "AIAPGET 2024",
+    "aiapget_25.json": "AIAPGET 2025",
+    "aiapget_26.json": "AIAPGET 2026",
     "ayush_gk.json": "AYUSH GK",
     "health_programme.json": "HEALTH PROGRAMME",
 }
@@ -199,7 +199,7 @@ def _get_font(kind: str, size: int) -> ImageFont.FreeTypeFont:
     else:
         path = _pick_path(_SYMBOL_CANDIDATES)
     try:
-        font = ImageFont.truetype(path, size)
+        font = ImageFont.truetype(path, size, layout_engine=(ImageFont.Layout.RAQM if features.check("raqm") else ImageFont.Layout.BASIC))
     except Exception:
         font = ImageFont.load_default()
     _FONT_CACHE[key] = font
@@ -846,9 +846,8 @@ def render_mcq_reel(
         cur_t += len(q_wav) / sr
 
         think_start = cur_t
-        sfx_events.append((think_start + 0.02, "tick", 0.55))
-        sfx_events.append((think_start + 1.00, "tick", 0.55))
-        sfx_events.append((think_start + 2.00, "tick", 0.60))
+        for _sec in range(int(THINK_SECONDS)):
+            sfx_events.append((think_start + (0.02 if _sec == 0 else float(_sec)), "tick", 0.60 if _sec >= int(THINK_SECONDS) - 1 else 0.52))
         think_sil = np.zeros(int(sr * THINK_SECONDS), dtype=np.float32)
         chunks.append(think_sil)
         cur_t += len(think_sil) / sr
@@ -892,7 +891,7 @@ def render_mcq_reel(
     # CTA outro (explicitly mentions YouTube subscribe + Play Store Ayurveda App download!)
     cta_start = cur_t
     cta_wav = speak_fn(
-        "अपना Q3 उत्तर और स्कोर कमेंट में ज़रूर लिखें! रोज़ाना AIAPGET प्रैक्टिस के लिए फॉलो करें, और पूरे नोट्स और क्विज़ के लिए आज ही डाउनलोड करें आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप!",
+        "अपना Q3 उत्तर और स्कोर कमेंट में लिखें! रोज़ 3 AIAPGET PYQ प्रैक्टिस के लिए फॉलो करें — पूरे नोट्स बायो के ऐप लिंक में!",
         "vaid",
         work_dir / "mcq_cta.mp3",
         10,
