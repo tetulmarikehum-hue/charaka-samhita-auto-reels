@@ -1,14 +1,9 @@
-name: Ayurveda Auto-Reels (2 Quiz + Dravya/Vyadhi)
+name: Ayurveda Auto-Reels (3 AIAPGET MCQ + Dravya/Vyadhi)
 
 on:
   schedule:
-    # Daily 3 reels:
-    # 1) 03:30 UTC (09:00 AM IST) -> MCQ Quiz #1
-    # 2) 10:30 UTC (04:00 PM IST) -> Topic Reel (Dravya <-> Vyadhi alternate)
-    # 3) 14:30 UTC (08:00 PM IST) -> MCQ Quiz #2
-    - cron: '30 3 * * *'
+    # Once a day, 10:30 UTC = 04:00 PM IST: quiz video, then the topic video
     - cron: '30 10 * * *'
-    - cron: '30 14 * * *'
   workflow_dispatch:
     inputs:
       custom_text:
@@ -16,9 +11,9 @@ on:
         required: false
         default: ''
       reel_type:
-        description: 'Optional override: auto | mcq | topic | drug | vyadhi'
+        description: 'Optional: daily | mcq | topic | drug | vyadhi'
         required: false
-        default: 'auto'
+        default: 'daily'
 
 permissions:
   contents: write
@@ -31,7 +26,7 @@ concurrency:
 jobs:
   generate-and-send:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -50,21 +45,6 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      - name: Decide reel type for this slot
-        id: slot
-        run: |
-          INPUT_TYPE="${{ inputs.reel_type }}"
-          CRON="${{ github.event.schedule }}"
-          if [ -n "$INPUT_TYPE" ] && [ "$INPUT_TYPE" != "auto" ]; then
-            echo "reel_type=$INPUT_TYPE" >> "$GITHUB_OUTPUT"
-          elif [ "$CRON" = "30 3 * * *" ] || [ "$CRON" = "30 14 * * *" ]; then
-            echo "reel_type=mcq" >> "$GITHUB_OUTPUT"
-          elif [ "$CRON" = "30 10 * * *" ]; then
-            echo "reel_type=topic" >> "$GITHUB_OUTPUT"
-          else
-            echo "reel_type=" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Make reel and send to Telegram
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -75,7 +55,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CUSTOM_TEXT: ${{ inputs.custom_text }}
-          REEL_TYPE: ${{ steps.slot.outputs.reel_type }}
+          REEL_TYPE: ${{ inputs.reel_type || 'daily' }}
           YOUTUBE_CHANNEL_URL: ${{ secrets.YOUTUBE_CHANNEL_URL }}
           VIDEO_MODE: "both"
           GEMINI_MODEL: "gemini-3.5-flash-lite"
@@ -83,7 +63,7 @@ jobs:
         run: python main.py
 
       - name: Save history and AI-generated assets to the repo
-        if: success()
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
