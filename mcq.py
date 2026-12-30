@@ -758,6 +758,7 @@ def render_mcq_reel(
     sr: int = 24000,
     crf: int = 20,
     student_plan: list[tuple[str, str, bool]] | None = None,
+    day_num: int | None = None,
 ) -> tuple[float, str]:
     """Build interactive audio + render 1080x1920 Quiz Studio MP4 with Guruji & 3 Students."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -775,7 +776,7 @@ def render_mcq_reel(
     lead = np.zeros(int(sr * 0.25), dtype=np.float32)
     chunks.append(lead)
     cur_t = len(lead) / sr
-    day_num = int(variant) + 1
+    day_num = day_num or int(variant) + 1
     intro_hook = rng.choice([
         f"AIAPGET चैलेंज डे {day_num}! तीन में से दो भी सही कर दिए तो तैयारी पक्की है। आख़िरी सवाल का जवाब आपको देना है!",
         f"डे {day_num} लाइव क्विज़! क्या आप आज के तीनों सवाल क्रैक कर पाएंगे? तीसरे सवाल का जवाब कमेंट में लिखना है!",

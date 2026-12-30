@@ -1,10 +1,10 @@
 """Ayurveda auto-reels (Dravya + Vyadhi).
 
 One reel per day at 16:00 IST. The type alternates every day:
-  • Dravya (drug) from drugs.json  →  next day  →  Vyadhi (disease) from vyadhis.json  →  ...
+  • Dravya (drug) from drugs.json  (one per day)
 
 Each reel is a classroom scene: vaid + 3 students, lip-sync, gestures, info board, strong hook, app CTA.
-Telegram delivery + optional on-demand triggers (drug / vyadhi name) via Cloudflare Worker.
+Telegram delivery + optional on-demand triggers (drug name) via Cloudflare Worker.
 """
 import base64
 import difflib
@@ -31,7 +31,6 @@ from characters import build_all as build_characters
 
 ROOT = Path(__file__).parent
 DRUGS_FILE = ROOT / "drugs.json"
-VYADHIS_FILE = ROOT / "vyadhis.json"
 MCQ_DIR = ROOT / "data" / "mcq"
 HISTORY_FILE = ROOT / "history.json"
 WORK_DIR = ROOT / "build"
@@ -43,7 +42,6 @@ CHAR_DIR = ASSETS / "characters"
 for _d in (WORK_DIR, BG_DIR, HERB_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
-import vyadhi as VY
 import mcq as MCQ
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -89,9 +87,7 @@ SR = 24000
 LEAD_IN, GAP, TAIL = 0.45, 0.28, 0.9
 MAX_REEL_SECONDS = 58.0
 CTA_TEXT_DRUG_HIGHLIGHT = "इस द्रव्य की पूरी जानकारी के लिए यूट्यूब चैनल और आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप देखें।"
-CTA_TEXT_VYADHI_HIGHLIGHT = "इस व्याधि की पूरी और विस्तृत जानकारी के लिए यूट्यूब चैनल और आयुर्वर्स, आयुर्वेद का मल्टीवर्स ऐप देखें।"
 CTA_TEXT_DRUG_FULL = "AIAPGET रिवीज़न के लिए इसे सेव करें और फॉलो करें — पूरे नोट्स और क्विज़ बायो के आयुर्वर्स ऐप लिंक में!"
-CTA_TEXT_VYADHI_FULL = "AIAPGET रिवीज़न के लिए इसे सेव करें और फॉलो करें — पूरे नोट्स और क्विज़ बायो के आयुर्वर्स ऐप लिंक में!"
 CTA_TEXT = CTA_TEXT_DRUG_HIGHLIGHT  # default, overridden per reel type
 
 
@@ -1198,7 +1194,7 @@ def send_to_telegram(video_path: Path, caption: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 6. Main – supports both Dravya (drug) and Vyadhi (disease) reels
+# 6. Main – Dravya (drug) and MCQ reels
 # ---------------------------------------------------------------------------
 def ensure_characters() -> None:
     if not (CHAR_DIR / "vaid_head.png").exists():
@@ -1206,26 +1202,8 @@ def ensure_characters() -> None:
         build_characters(CHAR_DIR)
 
 
-def _next_topic_type(history: dict) -> str:
-    """Alternate topic reels between Dravya ('drug') and Vyadhi ('vyadhi')."""
-    last = str(history.get("last_topic_type") or "").strip().lower()
-    if not last:
-        topics = [m.get("type") for m in (history.get("made") or []) if m.get("mode") == "next" and m.get("type") in ("drug", "vyadhi")]
-        last = topics[-1] if topics else ""
-    return "vyadhi" if last == "drug" else "drug"
-
-
 def topic_left(history: dict, kind: str, total: int) -> bool:
     return int(history.get(f"next_{kind}_index", 0)) < total
-
-
-def pick_topic_type(history: dict, n_drugs: int, n_vyadhis: int) -> str | None:
-    """Alternate Dravya/Vyadhi; skip a list that is finished; None when both are finished."""
-    first = _next_topic_type(history)
-    for kind in (first, "vyadhi" if first == "drug" else "drug"):
-        if topic_left(history, kind, n_drugs if kind == "drug" else n_vyadhis):
-            return kind
-    return None
 
 
 def notify_once(history: dict, key: str, text: str) -> None:
@@ -1239,9 +1217,9 @@ def notify_once(history: dict, key: str, text: str) -> None:
         save_json(HISTORY_FILE, history)
 
 
-def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
+def parse_request(text: str, drugs: list, history: dict):
     """Returns (reel_type, mode, payload).
-    reel_type: daily | mcq | drug | vyadhi
+    reel_type: daily | mcq | drug
     mode: next | named | invalid
     """
     t = (text or "").strip()
@@ -1249,13 +1227,6 @@ def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
 
     if low.startswith("/mcq") or low.startswith("/quiz") or low.startswith("/aiapget") or low in ("mcq", "quiz"):
         return "mcq", "next", None
-
-    if low.startswith("/vyadhi") or low.startswith("/disease") or low.startswith("/व्याधि"):
-        q = t.split(maxsplit=1)[1] if " " in t else ""
-        if not q or q.lower() in ("next", "/next"):
-            return "vyadhi", "next", None
-        idx = VY.find_vyadhi(vyadhis, q)
-        return ("vyadhi", "named", idx) if idx is not None else ("vyadhi", "invalid", q)
 
     if low.startswith("/drug") or low.startswith("/dravya") or low.startswith("/द्रव्य"):
         q = t.split(maxsplit=1)[1] if " " in t else ""
@@ -1270,8 +1241,6 @@ def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
             return "mcq", "next", None
         if forced in ("drug", "dravya"):
             return "drug", "next", None
-        if forced in ("vyadhi", "disease"):
-            return "vyadhi", "next", None
         if forced == "topic":
             return "topic", "next", None
         return "daily", "next", None
@@ -1282,67 +1251,7 @@ def parse_request(text: str, drugs: list, vyadhis: list, history: dict):
     idx = find_drug(drugs, t)
     if idx is not None:
         return "drug", "named", idx
-    idx = VY.find_vyadhi(vyadhis, t)
-    if idx is not None:
-        return "vyadhi", "named", idx
     return "drug", "invalid", t
-
-
-def get_vyadhi_dialogue(v: dict, cards: dict, history: dict) -> dict:
-    if OFFLINE_DEMO:
-        return VY.template_vyadhi_dialogue(v, cards)
-    prompt = VY.build_vyadhi_prompt(v, cards, history.get("recent_hooks", []))
-    feedback, draft = "", None
-    for attempt in range(1, 4):
-        try:
-            raw = call_llm(prompt + feedback, system=VY.VYADHI_SYSTEM)
-            lines = raw.get("lines") or []
-            if len(lines) < 4:
-                raise ValueError("too few lines")
-            for idx_l, ln in enumerate(lines):
-                ln["text"] = normalize_for_tts(ln.get("text", ""))
-                validate_line(ln["text"])
-                ln["tone"] = _clean_tone(ln.get("tone", ""), ln.get("who", "vaid"), idx_l)
-            raw["hook_text"] = normalize_for_tts(raw.get("hook_text") or lines[0]["text"])
-            raw["telegram_caption"] = normalize_for_tts(raw.get("telegram_caption") or "")
-            draft = raw
-            break
-        except ValueError as exc:
-            print(f"Vyadhi draft {attempt} rejected: {exc}")
-            feedback = f"\n\nPrevious answer rejected: {exc}. Fix and return full JSON."
-        except Exception as exc:  # noqa: BLE001
-            print(f"Vyadhi draft {attempt} error: {exc}")
-            time.sleep(2)
-    if draft is None:
-        print("Using vyadhi template script.")
-        return VY.template_vyadhi_dialogue(v, cards)
-    return draft
-
-
-def get_vyadhi_full_dialogue(v: dict, cards: dict, history: dict) -> dict:
-    pre = load_preloaded_script("vyadhi", v.get("id") or v.get("disease_name_hindi", ""), cards)
-    if pre:
-        print(f"Using preloaded script for vyadhi: {v.get('disease_name_hindi', '')} ({len(pre['lines'])} lines)")
-        return pre
-    if OFFLINE_DEMO:
-        return clean_full_dialogue(VY.template_vyadhi_full_dialogue(v, cards), cards)
-    prompt = VY.build_vyadhi_full_prompt(v, cards, history.get("recent_hooks", []))
-    feedback, draft = "", None
-    for attempt in range(1, 4):
-        try:
-            raw = call_llm(prompt + feedback, system=VY.VYADHI_SYSTEM)
-            draft = clean_full_dialogue(raw, cards)
-            break
-        except ValueError as exc:
-            print(f"Vyadhi full draft {attempt} rejected: {exc}")
-            feedback = f"\n\nPrevious answer rejected: {exc}. Fix and return full JSON."
-        except Exception as exc:  # noqa: BLE001
-            print(f"Vyadhi full draft {attempt} error: {exc}")
-            time.sleep(2)
-    if draft is None:
-        print("Using vyadhi full template script.")
-        return clean_full_dialogue(VY.template_vyadhi_full_dialogue(v, cards), cards)
-    return draft
 
 
 def _ensure_telegram_size(video_path: Path, max_mb: float = 48.0) -> None:
@@ -1423,7 +1332,7 @@ def _render_variant(
     else:
         cta_card = V.make_card("AyurVerse - आयुर्वेद का मल्टीवर्स", ["पूरे नोट्स और क्विज़ एक जगह", "यूट्यूब चैनल सब्सक्राइब करें", "प्ले स्टोर से AyurVerse डाउनलोड करें"])
 
-    brand = "AyurVerse  |  व्याधि" if reel_type == "vyadhi" else "AyurVerse  |  द्रव्यगुण"
+    brand = "AyurVerse  |  द्रव्यगुण"
     scene = animator.Scene(
         lines=line_objs, envelope=env, duration=duration, variant=variant,
         background=get_background(variant), herb=board_pic,
@@ -1447,8 +1356,8 @@ def _build_caption(reel_type: str, kind: str, title_hi: str, tg_summary: str) ->
         icon = "🧠"
         tag = "#AIAPGET #Ayurveda #BAMS #MCQ #आयुर्वेद"
     else:
-        icon = "🩺" if reel_type == "vyadhi" else "🌿"
-        tag = "#आयुर्वेद #व्याधि #Ayurveda" if reel_type == "vyadhi" else "#आयुर्वेद #द्रव्यगुण #Ayurveda"
+        icon = "🌿"
+        tag = "#आयुर्वेद #द्रव्यगुण #Ayurveda"
     badge = "🔥 HIGHLIGHT" if kind == "highlight" else "🎬 FULL VIDEO (Complete Info)"
     yt_line = f"📺 YouTube: {YOUTUBE_CHANNEL_URL}\n" if YOUTUBE_CHANNEL_URL else "📺 हमारे यूट्यूब चैनल पर भी उपलब्ध!\n"
     return (
@@ -1462,17 +1371,13 @@ def _build_caption(reel_type: str, kind: str, title_hi: str, tg_summary: str) ->
 def main() -> None:
     ensure_characters()
     drugs = load_json(DRUGS_FILE)
-    vyadhis_raw = load_json(VYADHIS_FILE)
-    vyadhis = vyadhis_raw["chapters"] if isinstance(vyadhis_raw, dict) else vyadhis_raw
 
     history = load_json(HISTORY_FILE) if HISTORY_FILE.exists() else {}
     history.setdefault("next_drug_index", 0)
-    history.setdefault("next_vyadhi_index", 0)
-    history.setdefault("last_topic_type", "")
     history.setdefault("made", [])
     history.setdefault("recent_hooks", [])
 
-    reel_type, mode, payload = parse_request(CUSTOM_TEXT, drugs, vyadhis, history)
+    reel_type, mode, payload = parse_request(CUSTOM_TEXT, drugs, history)
 
     if mode == "invalid":
         print(f"Could not understand request: {payload}")
@@ -1480,8 +1385,7 @@ def main() -> None:
             f"⚠️ '{payload}' samajh nahi aaya.\n"
             f"• Dravya: नाम भेजें या /drug अश्वगंधा\n"
             f"• MCQ Quiz: /mcq ya /quiz\n"
-            f"• /vyadhi <naam> → disease reel\n"
-            f"• /next → आज का पूरा सेट (3 MCQ quiz + 1 Dravya/Vyadhi)"
+            f"• /next → आज का पूरा सेट (3 MCQ quiz + 1 Dravya)"
         )
         return
 
@@ -1491,7 +1395,7 @@ def main() -> None:
         errors = []
         if reel_type in ("mcq", "daily"):
             try:
-                run_mcq(history, mode)
+                run_mcq_set(history, mode)
             except Exception as exc:  # noqa: BLE001  - a quiz failure must not block the topic reel
                 if reel_type == "mcq":
                     raise
@@ -1499,29 +1403,44 @@ def main() -> None:
                 traceback.print_exc()
                 errors.append(f"quiz: {exc}")
         if reel_type in ("topic", "daily"):
-            kind = pick_topic_type(history, len(drugs), len(vyadhis))
-            for name, total, label in (("drug", len(drugs), "Dravya"), ("vyadhi", len(vyadhis), "Vyadhi")):
-                if not topic_left(history, name, total):
-                    notify_once(history, name, f"ℹ️ {label} की सारी reels बन चुकी हैं। अब ये बंद है।")
-                elif name in history.get("notified", []):
-                    history["notified"].remove(name)  # new entries were added
-            if kind:
-                run_topic(history, kind, "next", None, drugs, vyadhis)
+            if topic_left(history, "drug", len(drugs)):
+                if "drug" in history.get("notified", []):
+                    history["notified"].remove("drug")  # new entries were added
+                run_topic(history, "drug", "next", None, drugs)
+            else:
+                notify_once(history, "drug", "ℹ️ Dravya की सारी reels बन चुकी हैं। अब ये बंद है।")
         if errors:
             raise RuntimeError("; ".join(errors))
         return
 
-    if mode == "next" and not topic_left(history, reel_type, len(drugs) if reel_type == "drug" else len(vyadhis)):
+    if mode == "next" and not topic_left(history, reel_type, len(drugs)):
         notify_once(history, reel_type, f"ℹ️ {reel_type} की सारी reels बन चुकी हैं।")
         return
-    run_topic(history, reel_type, mode, payload, drugs, vyadhis)
+    run_topic(history, reel_type, mode, payload, drugs)
 
 
-def run_mcq(history: dict, mode: str) -> None:
+MCQ_REELS_PER_DAY = 3
+
+
+def run_mcq_set(history: dict, mode: str) -> None:
+    """Make today's MCQ reels, one after another. A second run on the same day only makes the missing ones."""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if history.get("mcq_date") != today:
+        history["mcq_date"] = today
+        history["mcq_done_today"] = 0
+    done = int(history.get("mcq_done_today", 0))
+    if done >= MCQ_REELS_PER_DAY:
+        send_message(f"ℹ️ आज की {MCQ_REELS_PER_DAY} MCQ reels बन चुकी हैं।")
+        return
+    for part in range(done + 1, MCQ_REELS_PER_DAY + 1):
+        run_mcq(history, mode, part)
+
+
+def run_mcq(history: dict, mode: str, part: int = 1) -> None:
         history.setdefault("used_mcq_ids", [])
         aiapget_pool, gk_pool, health_pool = MCQ.load_mcq_pools(MCQ_DIR)
         day_num = int(history.get("mcq_day", 1))
-        variant = day_num - 1
+        variant = int(history.get("mcq_reel_no", day_num - 1))  # new theme and file name per reel
         questions = MCQ.pick_questions(aiapget_pool, history, 3, seed=day_num + int(time.time()) % 10000)
         if not questions:
             notify_once(history, "mcq", "ℹ️ AIAPGET के नए सवाल खत्म हो गए हैं। अब quiz बंद है।")
@@ -1537,6 +1456,7 @@ def run_mcq(history: dict, mode: str) -> None:
             write_wav_fn=write_wav,
             sr=SR,
             crf=20,
+            day_num=day_num,
         )
         print(f"MCQ Video ready: {out_video.name} ({duration:.1f}s, rendered in {time.time() - t0:.0f}s)")
         if SKIP_DELIVERY:
@@ -1546,10 +1466,10 @@ def run_mcq(history: dict, mode: str) -> None:
         q3_ans = str(q3.get("correctAnswer", "")).strip().upper()
         q3_opt = str((q3.get("options") or {}).get(q3_ans, "")).strip()
         q_summary = (
-            f"🎯 Day #{day_num} | 3 AIAPGET PYQ\n"
+            f"🎯 Day #{day_num} | Reel {part}/{MCQ_REELS_PER_DAY} | 3 AIAPGET PYQ\n"
             f"💬 Q3 Answer (Pin in Comments!): ({q3_ans}) {q3_opt}"
         )
-        caption = _build_caption("mcq", "highlight", f"AIAPGET PYQ Challenge • Day #{day_num}", q_summary)
+        caption = _build_caption("mcq", "highlight", f"AIAPGET PYQ Challenge • Day #{day_num} • {part}/{MCQ_REELS_PER_DAY}", q_summary)
         send_to_telegram(out_video, caption)
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
         entry = {"type": "mcq", "index": variant, "topic": "AIAPGET MCQ", "mode": mode, "utc": stamp}
@@ -1559,34 +1479,25 @@ def run_mcq(history: dict, mode: str) -> None:
         for q in questions:
             used_set.add(q["id"])
         history["used_mcq_ids"] = list(used_set)
-        history["mcq_day"] = day_num + 1
+        history["mcq_reel_no"] = variant + 1
+        history["mcq_done_today"] = part
+        if part == MCQ_REELS_PER_DAY:
+            history["mcq_day"] = day_num + 1
         history["reel_count"] += 1
         save_json(HISTORY_FILE, history)
         print("Updated history.json with MCQ IDs.")
         return
 
-def run_topic(history: dict, reel_type: str, mode: str, payload, drugs: list, vyadhis: list) -> None:
-    if reel_type == "vyadhi":
-        idx = int(history["next_vyadhi_index"]) if mode == "next" else int(payload)
-        v = vyadhis[idx]
-        title_hi = VY.spoken_vyadhi_name(v)
-        title_sub = v.get("disease_name_english", "")
-        title_family = ""
-        herb_idx = 9000 + (idx % 50)
-        topic_name = title_hi
-        topic_key = f"vyadhi_{idx}"
-        board_pic = get_herb(herb_idx, {"dravya_naam": title_hi, "botanical_name": title_sub})
-        print(f"Vyadhi [{idx}]: {v.get('disease_name_hindi')}")
-    else:
-        idx = int(history["next_drug_index"]) if mode == "next" else int(payload)
-        drug = drugs[idx]
-        title_hi, title_sub = split_name(drug["dravya_naam"])
-        title_family = drug.get("family", "")
-        herb_idx = idx
-        topic_name = title_hi
-        topic_key = f"drug_{idx}"
-        board_pic = get_herb(herb_idx, drug)
-        print(f"Drug [{idx}]: {drug['dravya_naam']}")
+def run_topic(history: dict, reel_type: str, mode: str, payload, drugs: list) -> None:
+    idx = int(history["next_drug_index"]) if mode == "next" else int(payload)
+    drug = drugs[idx]
+    title_hi, title_sub = split_name(drug["dravya_naam"])
+    title_family = drug.get("family", "")
+    herb_idx = idx
+    topic_name = title_hi
+    topic_key = f"drug_{idx}"
+    board_pic = get_herb(herb_idx, drug)
+    print(f"Drug [{idx}]: {drug['dravya_naam']}")
 
     app_imgs = get_app_images()
     variant = int(history["reel_count"])
@@ -1603,31 +1514,21 @@ def run_topic(history: dict, reel_type: str, mode: str, payload, drugs: list, vy
     produced = []
 
     for kind in kinds:
-        if reel_type == "vyadhi":
-            if kind == "highlight":
-                cards = VY.build_vyadhi_cards(v)
-                dialogue = get_vyadhi_dialogue(v, cards, history)
-                cta = CTA_TEXT_VYADHI_HIGHLIGHT
-            else:
-                cards = VY.build_vyadhi_full_cards(v)
-                dialogue = get_vyadhi_full_dialogue(v, cards, history)
-                cta = CTA_TEXT_VYADHI_FULL
+        if kind == "highlight":
+            cards = build_cards(drug)
+            dialogue = get_dialogue(drug, cards, history)
+            cta = CTA_TEXT_DRUG_HIGHLIGHT
         else:
-            if kind == "highlight":
-                cards = build_cards(drug)
-                dialogue = get_dialogue(drug, cards, history)
-                cta = CTA_TEXT_DRUG_HIGHLIGHT
-            else:
-                cards = build_full_cards(drug)
-                dialogue = get_full_dialogue(drug, cards, history)
-                cta = CTA_TEXT_DRUG_FULL
+            cards = build_full_cards(drug)
+            dialogue = get_full_dialogue(drug, cards, history)
+            cta = CTA_TEXT_DRUG_FULL
 
         out_video, duration = _render_variant(
             kind=kind, reel_type=reel_type, topic_key=topic_key, topic_name=topic_name,
             title_hi=title_hi, title_sub=title_sub, title_family=title_family,
             cards=cards, dialogue=dialogue, cta_text=cta,
             board_pic=board_pic, app_imgs=app_imgs, variant=variant,
-            patient_id=(f"patient_{idx % 6}" if reel_type == "vyadhi" else ""),
+            patient_id="",
         )
         produced.append((kind, out_video, dialogue))
 
@@ -1645,12 +1546,7 @@ def run_topic(history: dict, reel_type: str, mode: str, payload, drugs: list, vy
     first_hook = produced[0][2]["hook_text"]
     history["recent_hooks"] = (history["recent_hooks"] + [first_hook])[-16:]
     if mode == "next":
-        if reel_type == "vyadhi":
-            history["next_vyadhi_index"] = idx + 1
-            history["last_topic_type"] = "vyadhi"
-        else:
-            history["next_drug_index"] = idx + 1
-            history["last_topic_type"] = "drug"
+        history["next_drug_index"] = idx + 1
     history["reel_count"] += 1
     save_json(HISTORY_FILE, history)
     print("Updated history.json.")
